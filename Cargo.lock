@@ -307,6 +307,7 @@ dependencies = [
  "pollster 1.0.3",
  "raw-window-handle",
  "rustc-hash 2.1.4",
+ "skrifa 0.50.0",
  "vello_common",
  "vello_gpu",
  "wasm-bindgen",
