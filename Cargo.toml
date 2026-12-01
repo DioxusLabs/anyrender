@@ -93,3 +93,6 @@ web-sys = "0.3"
 
 # Dev-dependencies
 winit = { version = "0.30.2", features = ["rwh_06"] }
+
+[patch.crates-io]
+usvg = { git = "https://github.com/linebender/resvg", rev = "e627252fd9378872e71ec69b0dd1511d2200e744" }
