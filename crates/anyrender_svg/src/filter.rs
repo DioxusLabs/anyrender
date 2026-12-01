@@ -92,7 +92,13 @@ fn to_rect(rect: svg::Rect) -> Rect {
     if rect.width <= 0.0 || rect.height <= 0.0 {
         return Rect::new(x, y, x, y);
     }
-    Rect::new(x, y, x + f64::from(rect.width), y + f64::from(rect.height))
+    // Compute edges at usvg's precision before widening them to user space.
+    Rect::new(
+        x,
+        y,
+        f64::from(rect.x + rect.width),
+        f64::from(rect.y + rect.height),
+    )
 }
 
 struct FilterContext<'a> {
@@ -814,6 +820,20 @@ mod tests {
         // The explicit x overrides just that part of the default subregion.
         let offset = single_node(r#"<feOffset x="10" dx="5"/>"#);
         assert_eq!(rounded(offset.subregion), Rect::new(10.0, -5.0, 55.0, 55.0));
+    }
+
+    #[test]
+    fn fractional_primitive_subregion_keeps_usvg_edges() {
+        let rect = to_rect(svg::Rect::new(49.6, 49.6, 100.0, 100.0));
+        assert_eq!(
+            rect,
+            Rect::new(
+                f64::from(49.6_f32),
+                f64::from(49.6_f32),
+                f64::from(149.6_f32),
+                f64::from(149.6_f32),
+            )
+        );
     }
 
     #[test]
