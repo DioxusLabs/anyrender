@@ -7,8 +7,8 @@ use debug_timer::debug_timer;
 use peniko::Color;
 use raw_window_handle::RawWindowHandle;
 use vello_gpu::{
-    RenderSize, Resources, Scene, WebGlRenderOptions, WebGlRenderTarget, WebGlRenderer,
-    WebGlRendererInit, WebGlRendererInitStatus, WebGlTextureBindings,
+    RenderSize, ResetOptions, Resources, Scene, WebGlRenderOptions, WebGlRenderTarget,
+    WebGlRenderer, WebGlRendererInit, WebGlRendererInitStatus, WebGlTextureBindings,
 };
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext};
@@ -141,7 +141,10 @@ impl WindowRenderer for VelloGpuWebGlWindowRenderer {
 
         let canvas = canvas_from_window_handle(&*window_handle);
         set_canvas_size(&canvas, width, height);
-        self.scene.reset_and_resize(width as u16, height as u16);
+        self.scene.reset_with(ResetOptions {
+            size: Some((width as u16, height as u16)),
+            ..ResetOptions::default()
+        });
 
         let (init, resources) =
             WebGlRenderer::begin_with(&canvas, self.config.render_settings.clone(), true)
@@ -202,7 +205,10 @@ impl WindowRenderer for VelloGpuWebGlWindowRenderer {
 
     fn set_size(&mut self, width: u32, height: u32) {
         if width as u16 != self.scene.width() || height as u16 != self.scene.height() {
-            self.scene.reset_and_resize(width as u16, height as u16);
+            self.scene.reset_with(ResetOptions {
+                size: Some((width as u16, height as u16)),
+                ..ResetOptions::default()
+            });
         }
         if let RenderState::Active(state) = &self.render_state {
             set_canvas_size(&state.canvas, width, height);
@@ -224,8 +230,10 @@ impl WindowRenderer for VelloGpuWebGlWindowRenderer {
             height: gl.drawing_buffer_height() as u16,
         };
         if render_size.width != self.scene.width() || render_size.height != self.scene.height() {
-            self.scene
-                .reset_and_resize(render_size.width, render_size.height);
+            self.scene.reset_with(ResetOptions {
+                size: Some((render_size.width, render_size.height)),
+                ..ResetOptions::default()
+            });
         }
 
         let image_manager = WebGlImageManager::new(
