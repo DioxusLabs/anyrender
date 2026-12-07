@@ -1,8 +1,8 @@
 //! WebGL-compatible [`PaintScene`] implementation for [`vello_gpu::Scene`].
 
 use anyrender::{
-    AntiAliasing, Filter, Glyph, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
-    RenderContext,
+    AntiAliasing, Filter, Glyph, GlyphBaselineSnap, MaskMode, NormalizedCoord, Paint, PaintRef,
+    PaintScene, RenderContext,
 };
 use glifo::FontEmbolden;
 use kurbo::{Affine, Diagonal2, Rect, Shape, Stroke};
@@ -394,7 +394,7 @@ impl PaintScene for WebGlScenePainter<'_> {
     }
 
     fn draw_glyphs<'a, 's2: 'a>(
-        &'a mut self,
+        &'s2 mut self,
         font: &'a FontData,
         font_size: f32,
         hint: bool,
@@ -407,6 +407,39 @@ impl PaintScene for WebGlScenePainter<'_> {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph> + Clone,
         anti_aliasing: AntiAliasing,
+    ) {
+        self.draw_glyphs_with_baseline_snap(
+            font,
+            font_size,
+            hint,
+            normalized_coords,
+            embolden,
+            style,
+            paint,
+            brush_alpha,
+            transform,
+            glyph_transform,
+            glyphs,
+            anti_aliasing,
+            GlyphBaselineSnap::Enabled,
+        );
+    }
+
+    fn draw_glyphs_with_baseline_snap<'a, 's2: 'a>(
+        &'s2 mut self,
+        font: &'a FontData,
+        font_size: f32,
+        hint: bool,
+        normalized_coords: &'a [NormalizedCoord],
+        embolden: kurbo::Vec2,
+        style: impl Into<StyleRef<'a>>,
+        paint: impl Into<PaintRef<'a>>,
+        brush_alpha: f32,
+        transform: Affine,
+        glyph_transform: Option<Affine>,
+        glyphs: impl Iterator<Item = Glyph> + Clone,
+        anti_aliasing: AntiAliasing,
+        baseline_snap: GlyphBaselineSnap,
     ) {
         let paint: PaintRef<'a> = paint.into();
         if let anyrender::Paint::Pattern(pattern) = paint {
@@ -435,8 +468,10 @@ impl PaintScene for WebGlScenePainter<'_> {
         self.scene
             .set_aliasing_threshold((!anti_aliasing.is_enabled()).then_some(127));
         let glyph_caching = anti_aliasing.is_enabled()
+            && baseline_snap.is_enabled()
             && self.glyph_caching
             && supports_glyph_caching(transform, glyph_transform);
+        let hint = hint && baseline_snap.is_enabled();
         let style: StyleRef<'a> = style.into();
         match style {
             StyleRef::Fill(fill) => {

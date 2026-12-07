@@ -300,6 +300,43 @@ pub trait PaintScene: RenderContext {
 
     // --- Provided methods
 
+    /// Draws a run of glyphs with explicit control over vertical glyph-baseline snapping.
+    ///
+    /// Defaults to ignoring `baseline_snap` and delegating to [`draw_glyphs`](Self::draw_glyphs).
+    #[allow(clippy::too_many_arguments)]
+    fn draw_glyphs_with_baseline_snap<'a, 's: 'a>(
+        &'s mut self,
+        font: &'a FontData,
+        font_size: f32,
+        hint: bool,
+        normalized_coords: &'a [NormalizedCoord],
+        embolden: kurbo::Vec2,
+        style: impl Into<StyleRef<'a>>,
+        brush: impl Into<PaintRef<'a>>,
+        brush_alpha: f32,
+        transform: Affine,
+        glyph_transform: Option<Affine>,
+        glyphs: impl Iterator<Item = Glyph> + Clone,
+        anti_aliasing: AntiAliasing,
+        baseline_snap: GlyphBaselineSnap,
+    ) {
+        let _ = baseline_snap;
+        self.draw_glyphs(
+            font,
+            font_size,
+            hint,
+            normalized_coords,
+            embolden,
+            style,
+            brush,
+            brush_alpha,
+            transform,
+            glyph_transform,
+            glyphs,
+            anti_aliasing,
+        );
+    }
+
     /// Append a recorded Scene Fragment to the current scene
     fn append_scene(&mut self, scene: Scene, scene_transform: Affine) {
         scene.replay(self, scene_transform);

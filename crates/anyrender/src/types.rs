@@ -44,6 +44,27 @@ impl AntiAliasing {
     }
 }
 
+/// Whether glyph baselines are snapped to whole device pixels.
+///
+/// Disabling baseline snapping allows glyphs under animated vertical transforms to move
+/// continuously alongside vector geometry. Backends that do not snap baselines ignore this setting.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum GlyphBaselineSnap {
+    /// Snap glyph baselines to whole device pixels (backend default).
+    #[default]
+    Enabled,
+    /// Leave glyph baselines unsnapped for continuous vertical positioning.
+    Disabled,
+}
+
+impl GlyphBaselineSnap {
+    /// Returns `true` if glyph baselines are snapped to whole device pixels.
+    pub fn is_enabled(&self) -> bool {
+        *self == Self::Enabled
+    }
+}
+
 /// A positioned glyph.
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

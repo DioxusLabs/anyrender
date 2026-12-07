@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use anyrender::{
-    AntiAliasing, Filter, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
+    AntiAliasing, Filter, GlyphBaselineSnap, MaskMode, NormalizedCoord, Paint, PaintRef,
+    PaintScene, RenderContext,
 };
 use glifo::FontEmbolden;
 use kurbo::{Affine, Diagonal2, Rect, Shape, Stroke};
@@ -58,12 +59,21 @@ pub(crate) struct GlyphOriginSnap {
 }
 
 impl GlyphOriginSnap {
-    pub(crate) fn new(transform: Affine, font_size: f32, embolden: kurbo::Vec2) -> Option<Self> {
-        if cfg!(any(target_os = "macos", target_os = "ios")) {
+    pub(crate) fn new(
+        transform: Affine,
+        font_size: f32,
+        embolden: kurbo::Vec2,
+        baseline_snap: GlyphBaselineSnap,
+    ) -> Option<Self> {
+        let mut snap = if cfg!(any(target_os = "macos", target_os = "ios")) {
             Self::core_graphics(transform, font_size, embolden)
         } else {
             Self::skia(transform)
+        }?;
+        if !baseline_snap.is_enabled() {
+            snap.snap_y = None;
         }
+        Some(snap)
     }
 
     fn skia(transform: Affine) -> Option<Self> {
@@ -455,7 +465,39 @@ impl PaintScene for VelloCpuScenePainter {
     }
 
     fn draw_glyphs<'a, 's: 'a>(
-        &'a mut self,
+        &'s mut self,
+        font: &'a FontData,
+        font_size: f32,
+        hint: bool,
+        normalized_coords: &'a [NormalizedCoord],
+        embolden: kurbo::Vec2,
+        style: impl Into<StyleRef<'a>>,
+        paint: impl Into<PaintRef<'a>>,
+        brush_alpha: f32,
+        transform: Affine,
+        glyph_transform: Option<Affine>,
+        glyphs: impl Iterator<Item = anyrender::Glyph> + Clone,
+        anti_aliasing: AntiAliasing,
+    ) {
+        self.draw_glyphs_with_baseline_snap(
+            font,
+            font_size,
+            hint,
+            normalized_coords,
+            embolden,
+            style,
+            paint,
+            brush_alpha,
+            transform,
+            glyph_transform,
+            glyphs,
+            anti_aliasing,
+            GlyphBaselineSnap::Enabled,
+        );
+    }
+
+    fn draw_glyphs_with_baseline_snap<'a, 's: 'a>(
+        &'s mut self,
         font: &'a FontData,
         font_size: f32,
         hint: bool,
@@ -468,6 +510,7 @@ impl PaintScene for VelloCpuScenePainter {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = anyrender::Glyph> + Clone,
         anti_aliasing: AntiAliasing,
+        baseline_snap: GlyphBaselineSnap,
     ) {
         self.render_ctx
             .set_aliasing_threshold(aliasing_threshold(anti_aliasing));
@@ -475,9 +518,11 @@ impl PaintScene for VelloCpuScenePainter {
         self.set_paint(paint.into(), transform, None);
 
         let glyph_caching = anti_aliasing.is_enabled()
+            && baseline_snap.is_enabled()
             && self.glyph_caching
             && supports_glyph_caching(transform, glyph_transform);
-        let snap = GlyphOriginSnap::new(transform, font_size, embolden);
+        let hint = hint && baseline_snap.is_enabled();
+        let snap = GlyphOriginSnap::new(transform, font_size, embolden, baseline_snap);
         let style: StyleRef<'a> = style.into();
         match style {
             StyleRef::Fill(fill) => {
