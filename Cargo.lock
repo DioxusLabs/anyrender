@@ -182,7 +182,7 @@ dependencies = [
  "image",
  "kurbo",
  "peniko",
- "read-fonts 0.46.0",
+ "read-fonts 0.47.0",
  "serde",
  "serde_json",
  "sha2",
@@ -217,7 +217,7 @@ dependencies = [
  "pixels_window_renderer",
  "raw-window-handle",
  "skia-safe",
- "skrifa 0.49.0",
+ "skrifa 0.50.0",
  "smallvec",
  "softbuffer_window_renderer",
  "tracing",
@@ -250,7 +250,7 @@ dependencies = [
  "peniko",
  "pixels_window_renderer",
  "rgb",
- "skrifa 0.49.0",
+ "skrifa 0.50.0",
  "softbuffer_window_renderer",
  "tiny-skia 0.12.0",
 ]
@@ -3559,14 +3559,14 @@ checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 
 [[package]]
 name = "skera"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1304685b8b275337200c0c138d8ca1b0b19be6185e4eb4013aebc9a1c270d761"
+checksum = "02fa4a4dc04b2d2326e4cfdcf890234a58419d00953e512fbf2823d33965d26b"
 dependencies = [
  "foldhash 0.2.0",
  "hashbrown 0.17.1",
- "read-fonts 0.46.0",
- "skrifa 0.49.0",
+ "read-fonts 0.47.0",
+ "skrifa 0.50.0",
  "thiserror 2.0.20",
  "write-fonts",
 ]
@@ -5214,13 +5214,13 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "write-fonts"
-version = "0.55.0"
+version = "0.56.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e91ad74b39f48f456560ed1ccc75959efa19bf6f0817d1560751bb49db84f6c"
+checksum = "944049531d52f9002812ea9de23ec8aa4e9577a7bee6869a1d0f297c679817ea"
 dependencies = [
  "font-types",
  "log",
- "read-fonts 0.46.0",
+ "read-fonts 0.47.0",
 ]
 
 [[package]]
