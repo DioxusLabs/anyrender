@@ -5,6 +5,12 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline.
+
 ## [0.13.1] - 2026-11-24
 
 ### Fixed
