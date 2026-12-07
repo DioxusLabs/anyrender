@@ -159,6 +159,7 @@ impl SkiaScenePainter<'_> {
             anyrender::Paint::Image(image_brush) => {
                 if let Some(shader) = self.cache.image_shader.hit(&image_brush.image.data.id()) {
                     self.cache.paint.set_shader(shader.clone());
+                    self.set_paint_alpha(image_brush.sampler.alpha);
                     return;
                 }
 
@@ -171,6 +172,7 @@ impl SkiaScenePainter<'_> {
                 }
 
                 self.cache.paint.set_shader(image_shader);
+                self.set_paint_alpha(image_brush.sampler.alpha);
             }
 
             anyrender::Paint::Pattern(pattern) => {
