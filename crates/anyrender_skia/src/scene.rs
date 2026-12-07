@@ -251,6 +251,10 @@ impl SkiaScenePainter<'_> {
                     self.cache
                         .dash_intervals
                         .extend(stroke.dash_pattern.iter().map(|dash| *dash as f32));
+                    // Skia needs an even count; the SVG rule repeats an odd pattern once.
+                    if self.cache.dash_intervals.len() % 2 == 1 {
+                        self.cache.dash_intervals.extend_from_within(..);
+                    }
                     self.cache.paint.set_path_effect(PathEffect::dash(
                         self.cache.dash_intervals.as_slice(),
                         stroke.dash_offset as f32,
