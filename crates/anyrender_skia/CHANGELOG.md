@@ -5,6 +5,19 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Image brushes drawn from the same image data no longer share the first draw's transform, extend mode and quality.
+- The `ImageBrush` sampler alpha now multiplies the opacity of filled, stroked and glyph draws.
+- `push_layer` with a `Filter` without nodes no longer panics and draws the layer unfiltered.
+- Dash patterns with an odd number of entries are repeated once, as in SVG, instead of drawing a solid line.
+- Filling a `kurbo::Line` draws nothing instead of a hairline.
+- Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline.
+- Two-point radial gradients with identical circles and pad extend have a hard edge: the first stop inside the radius and the last outside.
+- `PaintScene::reset` clears to transparent instead of white.
+
 ## [0.13.1] - 2026-11-24
 
 ### Fixed

@@ -13,8 +13,8 @@ use anyrender::{AntiAliasing, PaintScene, RenderContext};
 use peniko::color::{AlphaColor, LinearSrgb, Srgb};
 use skia_safe::{
     BlendMode as SkBlendMode, BlurStyle, Canvas, ClipOp, Color, ColorFilter, ColorSpace, Data,
-    Font, FontArguments, FontHinting, FontMgr, GlyphId, ImageFilter, MaskFilter, Paint, PaintCap,
-    PaintJoin, PaintStyle, PathEffect, Picture, PictureRecorder, Point, Point3, RRect, Shader,
+    Font, FontArguments, FontHinting, FontMgr, GlyphId, Image, ImageFilter, MaskFilter, Paint,
+    PaintCap, PaintJoin, PaintStyle, PathEffect, Picture, PictureRecorder, Point, Point3, RRect,
     TileMode, Typeface,
     canvas::{GlyphPositions, SaveLayerRec},
     font::Edging,
@@ -37,7 +37,7 @@ pub struct SkiaSceneCache {
         GenerationalCache<u64, Option<crate::ct_collection::CollectionDescriptors>>,
     typeface: GenerationalCache<(u64, u32), Typeface>,
     normalized_typeface: GenerationalCache<NormalizedTypefaceCacheKey, Typeface>,
-    image_shader: GenerationalCache<u64, Shader>,
+    image: GenerationalCache<u64, Image>,
     pattern_picture: GenerationalCache<u64, Picture>,
     font: GenerationalCache<FontCacheKey, Font>,
     font_mgr: FontMgr,
@@ -57,7 +57,7 @@ impl SkiaSceneCache {
         self.collection_descriptors.next_gen();
         self.typeface.next_gen();
         self.normalized_typeface.next_gen();
-        self.image_shader.next_gen();
+        self.image.next_gen();
         self.pattern_picture.next_gen();
         self.font.next_gen();
     }
@@ -74,7 +74,7 @@ impl Default for SkiaSceneCache {
             collection_descriptors: GenerationalCache::new(10),
             typeface: GenerationalCache::new(1),
             normalized_typeface: GenerationalCache::new(1),
-            image_shader: GenerationalCache::new(1),
+            image: GenerationalCache::new(1),
             pattern_picture: GenerationalCache::new(1),
             font: GenerationalCache::new(10),
             font_mgr: FontMgr::new(),
@@ -157,20 +157,23 @@ impl SkiaScenePainter<'_> {
                     .set_shader(sk_peniko::shader_from_gradient(gradient, brush_transform));
             }
             anyrender::Paint::Image(image_brush) => {
-                if let Some(shader) = self.cache.image_shader.hit(&image_brush.image.data.id()) {
-                    self.cache.paint.set_shader(shader.clone());
-                    return;
-                }
-
-                let image_shader = sk_peniko::shader_from_image_brush(image_brush, brush_transform);
-
-                if let Some(shader) = &image_shader {
-                    self.cache
-                        .image_shader
-                        .insert(image_brush.image.data.id(), shader.clone());
-                }
-
-                self.cache.paint.set_shader(image_shader);
+                // Only the decoded image is cached: the shader depends on this brush's
+                // transform and sampler, which differ between draws of the same image.
+                let blob_id = image_brush.image.data.id();
+                let image = match self.cache.image.hit(&blob_id) {
+                    Some(image) => image.clone(),
+                    None => {
+                        let image = sk_peniko::image_from_image_data(image_brush.image);
+                        self.cache.image.insert(blob_id, image.clone());
+                        image
+                    }
+                };
+                self.cache.paint.set_shader(sk_peniko::shader_from_image(
+                    image,
+                    image_brush.sampler,
+                    brush_transform,
+                ));
+                self.set_paint_alpha(image_brush.sampler.alpha);
             }
 
             anyrender::Paint::Pattern(pattern) => {
@@ -251,6 +254,10 @@ impl SkiaScenePainter<'_> {
                     self.cache
                         .dash_intervals
                         .extend(stroke.dash_pattern.iter().map(|dash| *dash as f32));
+                    // Skia needs an even count; the SVG rule repeats an odd pattern once.
+                    if self.cache.dash_intervals.len() % 2 == 1 {
+                        self.cache.dash_intervals.extend_from_within(..);
+                    }
                     self.cache.paint.set_path_effect(PathEffect::dash(
                         self.cache.dash_intervals.as_slice(),
                         stroke.dash_offset as f32,
@@ -269,6 +276,7 @@ impl SkiaScenePainter<'_> {
         shape: &impl kurbo::Shape,
         fill: impl Into<Option<peniko::Fill>>,
     ) {
+        let fill = fill.into();
         if let Some(rect) = shape.as_rect() {
             self.inner
                 .draw_rect(sk_kurbo::rect_from(rect), &self.cache.paint);
@@ -276,11 +284,14 @@ impl SkiaScenePainter<'_> {
             self.inner
                 .draw_rrect(sk_kurbo::rrect_from(rrect), &self.cache.paint);
         } else if let Some(line) = shape.as_line() {
-            self.inner.draw_line(
-                (line.p0.x as f32, line.p0.y as f32),
-                (line.p1.x as f32, line.p1.y as f32),
-                &self.cache.paint,
-            );
+            // `draw_line` ignores the paint style and always strokes, but a filled line has no area.
+            if fill.is_none() {
+                self.inner.draw_line(
+                    (line.p0.x as f32, line.p0.y as f32),
+                    (line.p1.x as f32, line.p1.y as f32),
+                    &self.cache.paint,
+                );
+            }
         } else if let Some(circle) = shape.as_circle() {
             self.inner.draw_circle(
                 (circle.center.x as f32, circle.center.y as f32),
@@ -289,7 +300,7 @@ impl SkiaScenePainter<'_> {
             );
         } else {
             let mut path = sk_kurbo::path_from_shape(shape);
-            if let Some(fill) = fill.into() {
+            if let Some(fill) = fill {
                 path.set_fill_type(sk_peniko::path_fill_type_from_fill(fill));
             }
             self.inner.draw_path(&path, &self.cache.paint);
@@ -549,7 +560,7 @@ impl SkiaScenePainter<'_> {
 impl RenderContext for SkiaScenePainter<'_> {}
 impl PaintScene for SkiaScenePainter<'_> {
     fn reset(&mut self) {
-        self.inner.clear(Color::WHITE);
+        self.inner.clear(Color::TRANSPARENT);
     }
 
     fn push_layer(
@@ -643,6 +654,11 @@ impl PaintScene for SkiaScenePainter<'_> {
         shape: &impl kurbo::Shape,
         anti_aliasing: AntiAliasing,
     ) {
+        // Skia draws a hairline for a zero-width stroke.
+        if style.width <= 0.0 {
+            return;
+        }
+
         let brush: anyrender::PaintRef<'a> = brush.into();
         self.record_pattern(&brush);
         self.set_matrix(transform);
@@ -692,6 +708,12 @@ impl PaintScene for SkiaScenePainter<'_> {
     ) {
         self.set_matrix(transform);
         if glyph_transform.is_some_and(|g| !g.is_finite() || g.determinant() == 0.0) {
+            return;
+        }
+
+        let style = style.into();
+        // Skia draws a hairline for a zero-width stroke.
+        if matches!(style, peniko::StyleRef::Stroke(stroke) if stroke.width <= 0.0) {
             return;
         }
 
@@ -862,6 +884,10 @@ fn lerp_f32(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn convert_filter(filter: &Filter) -> Option<ImageFilter> {
+    if filter.nodes().is_empty() {
+        return None;
+    }
+
     // Convert each node once, in order, so that inputs are looked up rather than reconverted.
     let mut results: Vec<(Option<ImageFilter>, FilterColorSpace)> =
         Vec::with_capacity(filter.nodes().len());
@@ -1352,8 +1378,8 @@ fn distant_light_direction(light: &DistantLightSource) -> Point3 {
 mod sk_peniko {
     use peniko::color::{AlphaColor, ColorSpaceTag, HueDirection, Srgb};
     use peniko::{
-        BlendMode, Compose, Extend, Gradient, GradientKind, ImageAlphaType, ImageBrush, ImageData,
-        ImageFormat, InterpolationAlphaSpace, Mix,
+        BlendMode, Compose, Extend, Gradient, GradientKind, ImageAlphaType, ImageData, ImageFormat,
+        ImageSampler, InterpolationAlphaSpace, Mix,
     };
     use peniko::{Fill, color::DynamicColor};
     use skia_safe::AlphaType as SkAlphaType;
@@ -1361,6 +1387,7 @@ mod sk_peniko {
     use skia_safe::Color4f as SkColor4f;
     use skia_safe::ColorType as SkColorType;
     use skia_safe::Data as SkData;
+    use skia_safe::Image as SkImage;
     use skia_safe::ImageInfo as SkImageInfo;
     use skia_safe::PathFillType as SkPathFillType;
     use skia_safe::SamplingOptions as SkSamplingOptions;
@@ -1373,12 +1400,7 @@ mod sk_peniko {
         linear_gradient, radial_gradient, sweep_gradient, two_point_conical_gradient,
     };
 
-    pub(super) fn shader_from_image_brush(
-        image_brush: ImageBrush<&ImageData>,
-        brush_transform: Option<kurbo::Affine>,
-    ) -> Option<SkShader> {
-        let image_data = image_brush.image;
-
+    pub(super) fn image_from_image_data(image_data: &ImageData) -> SkImage {
         let image_info = SkImageInfo::new(
             (image_data.width as i32, image_data.height as i32),
             match image_data.format {
@@ -1393,11 +1415,16 @@ mod sk_peniko {
             None,
         );
         let pixels = SkData::new_with_owner(image_data.data.clone());
-        let image =
-            skia_safe::images::raster_from_data(&image_info, pixels, image_info.min_row_bytes())
-                .unwrap();
+        skia_safe::images::raster_from_data(&image_info, pixels, image_info.min_row_bytes())
+            .unwrap()
+    }
 
-        let sampling = match image_brush.sampler.quality {
+    pub(super) fn shader_from_image(
+        image: SkImage,
+        sampler: ImageSampler,
+        brush_transform: Option<kurbo::Affine>,
+    ) -> Option<SkShader> {
+        let sampling = match sampler.quality {
             peniko::ImageQuality::Low => {
                 SkSamplingOptions::new(skia_safe::FilterMode::Nearest, skia_safe::MipmapMode::None)
             }
@@ -1413,8 +1440,8 @@ mod sk_peniko {
         skia_safe::shaders::image(
             image,
             (
-                tile_mode_from_extend(image_brush.sampler.x_extend),
-                tile_mode_from_extend(image_brush.sampler.y_extend),
+                tile_mode_from_extend(sampler.x_extend),
+                tile_mode_from_extend(sampler.y_extend),
             ),
             &sampling,
             &brush_transform.map(super::sk_kurbo::matrix_from_affine),
@@ -1500,35 +1527,30 @@ mod sk_peniko {
                     ),
                 };
 
-                if start_center == end_center && start_radius == end_radius {
-                    radial_gradient(
-                        (start_center, start_radius),
-                        &skia_safe::gradient::Gradient::new(
-                            Colors::new(
-                                &colors[..],
-                                Some(&positions[..]),
-                                tile_mode_from_extend(gradient.extend),
-                                None,
-                            ),
-                            interpolation,
-                        ),
-                        &brush_transform.map(super::sk_kurbo::matrix_from_affine),
-                    )
-                    .unwrap()
+                let skia_gradient = skia_safe::gradient::Gradient::new(
+                    Colors::new(
+                        &colors[..],
+                        Some(&positions[..]),
+                        tile_mode_from_extend(gradient.extend),
+                        None,
+                    ),
+                    interpolation,
+                );
+                let local_matrix = brush_transform.map(super::sk_kurbo::matrix_from_affine);
+
+                // Identical circles are only a hard edge with pad extend. With repeat or
+                // reflect, Skia's two-point conical gradient averages the colours into a flat
+                // fill, so these stay radial bands.
+                let identical_circles = start_center == end_center && start_radius == end_radius;
+                if identical_circles && gradient.extend != Extend::Pad {
+                    radial_gradient((start_center, start_radius), &skia_gradient, &local_matrix)
+                        .unwrap()
                 } else {
                     two_point_conical_gradient(
                         (start_center, start_radius),
                         (end_center, end_radius),
-                        &skia_safe::gradient::Gradient::new(
-                            Colors::new(
-                                &colors[..],
-                                Some(&positions[..]),
-                                tile_mode_from_extend(gradient.extend),
-                                None,
-                            ),
-                            interpolation,
-                        ),
-                        &brush_transform.map(super::sk_kurbo::matrix_from_affine),
+                        &skia_gradient,
+                        &local_matrix,
                     )
                     .unwrap()
                 }
