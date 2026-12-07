@@ -1,7 +1,7 @@
 use crate::{ImageCacheConfig, VelloCpuScenePainter};
 use anyrender::{ImageRenderer, RenderContext as AnyRenderContext};
 use debug_timer::debug_timer;
-use vello_cpu::{PixmapMut, RenderContext};
+use vello_cpu::{PixmapMut, ResetOptions};
 
 pub struct VelloCpuImageRenderer {
     scene: VelloCpuScenePainter,
@@ -45,7 +45,10 @@ impl ImageRenderer for VelloCpuImageRenderer {
     }
 
     fn resize(&mut self, width: u32, height: u32) {
-        self.scene.render_ctx = RenderContext::new(width as u16, height as u16);
+        self.scene.render_ctx.reset_with(ResetOptions {
+            size: Some((width as u16, height as u16)),
+            ..Default::default()
+        });
     }
 
     fn reset(&mut self) {
