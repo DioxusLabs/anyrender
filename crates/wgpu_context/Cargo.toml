@@ -7,6 +7,10 @@ repository.workspace = true
 license.workspace = true
 edition.workspace = true
 
+[features]
+default = ["wgpu_default"]
+wgpu_default = ["wgpu/default"]
+
 [dependencies]
 wgpu = { workspace = true }
 futures-intrusive = { workspace = true }

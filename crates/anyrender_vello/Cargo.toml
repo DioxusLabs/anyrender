@@ -8,11 +8,13 @@ license.workspace = true
 edition.workspace = true
 
 [features]
+default = ["wgpu_default"]
 log_frame_times = ["debug_timer/enable"]
+wgpu_default = ["wgpu/default", "vello/wgpu_default" "wgpu_context/wgpu_default"]
 
 [dependencies]
 anyrender = { workspace = true }
-wgpu_context = { workspace = true }
+wgpu_context = { workspace = true, default-features = false }
 
 debug_timer = { workspace = true }
 kurbo = { workspace = true }
