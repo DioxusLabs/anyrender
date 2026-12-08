@@ -99,7 +99,7 @@ pub struct ResourceManifest {
 
 impl ResourceManifest {
     /// Current archive format version. Bump this when the format changes.
-    pub const CURRENT_VERSION: u32 = 3;
+    pub const CURRENT_VERSION: u32 = 4;
 
     /// The oldest archive format version that can still be read.
     pub const MIN_SUPPORTED_VERSION: u32 = 2;
@@ -271,7 +271,7 @@ impl ResourceCollector {
                         index: self.fonts.face_index(&glyph_run.font_data),
                     },
                     font_size: glyph_run.font_size,
-                    hint: glyph_run.hint,
+                    pixel_snap: glyph_run.pixel_snap,
                     normalized_coords: glyph_run.normalized_coords.clone(),
                     embolden: glyph_run.embolden,
                     style: glyph_run.style.clone(),
@@ -401,7 +401,7 @@ impl ResourceReconstructor {
                 RenderCommand::GlyphRun(GlyphRunCommand {
                     font_data,
                     font_size: glyph_run.font_size,
-                    hint: glyph_run.hint,
+                    pixel_snap: glyph_run.pixel_snap,
                     normalized_coords: glyph_run.normalized_coords.clone(),
                     embolden: glyph_run.embolden,
                     style: glyph_run.style.clone(),

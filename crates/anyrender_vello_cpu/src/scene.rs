@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use anyrender::{
-    AntiAliasing, Filter, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
+    AntiAliasing, Filter, GlyphPixelSnap, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
+    RenderContext,
 };
 use glifo::FontEmbolden;
 use kurbo::{Affine, Diagonal2, Rect, Shape, Stroke};
@@ -58,12 +59,21 @@ pub(crate) struct GlyphOriginSnap {
 }
 
 impl GlyphOriginSnap {
-    pub(crate) fn new(transform: Affine, font_size: f32, embolden: kurbo::Vec2) -> Option<Self> {
-        if cfg!(any(target_os = "macos", target_os = "ios")) {
+    pub(crate) fn new(
+        transform: Affine,
+        font_size: f32,
+        embolden: kurbo::Vec2,
+        pixel_snap: GlyphPixelSnap,
+    ) -> Option<Self> {
+        let snap = if cfg!(any(target_os = "macos", target_os = "ios")) {
             Self::core_graphics(transform, font_size, embolden)
         } else {
             Self::skia(transform)
-        }
+        }?;
+        Some(Self {
+            snap_y: snap.snap_y.filter(|_| pixel_snap.snaps_baseline()),
+            ..snap
+        })
     }
 
     fn skia(transform: Affine) -> Option<Self> {
@@ -458,7 +468,7 @@ impl PaintScene for VelloCpuScenePainter {
         &'a mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -474,10 +484,13 @@ impl PaintScene for VelloCpuScenePainter {
         self.render_ctx.set_transform(transform);
         self.set_paint(paint.into(), transform, None);
 
+        // glifo snaps atlas-cached and hinted glyphs to whole pixels vertically.
         let glyph_caching = anti_aliasing.is_enabled()
+            && pixel_snap.snaps_baseline()
             && self.glyph_caching
             && supports_glyph_caching(transform, glyph_transform);
-        let snap = GlyphOriginSnap::new(transform, font_size, embolden);
+        let hint = pixel_snap.hints();
+        let snap = GlyphOriginSnap::new(transform, font_size, embolden, pixel_snap);
         let style: StyleRef<'a> = style.into();
         match style {
             StyleRef::Fill(fill) => {
@@ -716,6 +729,7 @@ mod clip_rule_tests {
 #[cfg(test)]
 mod glyph_origin_snap_tests {
     use super::GlyphOriginSnap;
+    use anyrender::GlyphPixelSnap;
     use kurbo::Affine;
 
     fn snapped_device_x(transform: Affine, font_size: f32, x: f32) -> f64 {
@@ -817,6 +831,18 @@ mod glyph_origin_snap_tests {
         assert!(
             GlyphOriginSnap::core_graphics(Affine::rotate(0.3), 16.0, kurbo::Vec2::ZERO).is_none()
         );
+    }
+
+    #[test]
+    fn leaves_y_unsnapped_without_pixel_snap() {
+        let transform = Affine::translate((0.0, 0.25)) * Affine::scale(2.0);
+        let snap = |pixel_snap| {
+            GlyphOriginSnap::new(transform, 16.0, kurbo::Vec2::ZERO, pixel_snap).unwrap()
+        };
+        let (snapped, unsnapped) = (snap(GlyphPixelSnap::Baseline), snap(GlyphPixelSnap::None));
+        assert_ne!(snapped.y(5.3), 5.3);
+        assert_eq!(unsnapped.y(5.3), 5.3);
+        assert_eq!(unsnapped.x(5.2), snapped.x(5.2));
     }
 }
 

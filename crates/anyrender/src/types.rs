@@ -44,6 +44,35 @@ impl AntiAliasing {
     }
 }
 
+/// How glyphs are fitted to the device pixel grid.
+///
+/// Only vertical positions are affected: horizontal glyph positions keep the backend's subpixel
+/// positioning in every mode. Backends that neither hint nor snap glyphs ignore it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum GlyphPixelSnap {
+    /// Hints glyph outlines and snaps the baseline to a whole device pixel.
+    #[default]
+    Hinted,
+    /// Snaps the baseline to a whole device pixel without hinting outlines.
+    Baseline,
+    /// Places glyphs at their exact, possibly fractional, vertical positions without hinting, so
+    /// text under an animated vertical transform moves smoothly instead of a whole pixel at a time.
+    None,
+}
+
+impl GlyphPixelSnap {
+    /// Returns `true` if glyph outlines are hinted.
+    pub fn hints(&self) -> bool {
+        *self == Self::Hinted
+    }
+
+    /// Returns `true` if the baseline is snapped to a whole device pixel.
+    pub fn snaps_baseline(&self) -> bool {
+        *self != Self::None
+    }
+}
+
 /// A positioned glyph.
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

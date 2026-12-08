@@ -1,6 +1,6 @@
 //! SVG patterns repeat their tile across the painted shape.
 
-use anyrender::{AntiAliasing, ImageRenderer, render_to_buffer};
+use anyrender::{AntiAliasing, GlyphPixelSnap, ImageRenderer, render_to_buffer};
 use anyrender_skia::SkiaImageRenderer;
 use anyrender_tiny_skia::TinySkiaImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
@@ -230,7 +230,7 @@ fn check_glyphs<R: ImageRenderer>(
             scene.draw_glyphs(
                 &font,
                 40.0,
-                true,
+                GlyphPixelSnap::Hinted,
                 &[],
                 Default::default(),
                 Fill::NonZero,
@@ -279,7 +279,7 @@ fn draw_patterned_glyphs<S: anyrender::PaintScene>(
     scene.draw_glyphs(
         font,
         40.0,
-        true,
+        GlyphPixelSnap::Hinted,
         &[],
         Default::default(),
         peniko::Fill::NonZero,
@@ -326,7 +326,7 @@ fn pattern_glyphs_fallback_tiles() {
             pattern,
             font,
             40.0,
-            true,
+            GlyphPixelSnap::Hinted,
             &[],
             Default::default(),
             peniko::Fill::NonZero,
@@ -577,7 +577,7 @@ fn draw_skewed_glyphs<S: anyrender::PaintScene>(
     scene.draw_glyphs(
         font,
         60.0,
-        false,
+        GlyphPixelSnap::Baseline,
         &[],
         Default::default(),
         peniko::Fill::NonZero,
@@ -623,7 +623,7 @@ fn pattern_glyph_transform_fallback() {
             pattern,
             font,
             60.0,
-            false,
+            GlyphPixelSnap::Baseline,
             &[],
             Default::default(),
             peniko::Fill::NonZero,

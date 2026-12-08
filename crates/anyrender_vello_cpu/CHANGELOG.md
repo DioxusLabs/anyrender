@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- `GlyphPixelSnap::None` turns off vertical baseline snapping, hinting and glyph caching for a run, so its baseline follows fractional transforms.
+
 ### Changed
 
 - Off Apple platforms, text baselines are rounded to the nearest whole device pixel when the transform has no rotation or skew, as Skia does. They were not snapped vertically before.

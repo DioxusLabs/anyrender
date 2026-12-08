@@ -1,8 +1,8 @@
 //! WebGL-compatible [`PaintScene`] implementation for [`vello_gpu::Scene`].
 
 use anyrender::{
-    AntiAliasing, Filter, Glyph, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
-    RenderContext,
+    AntiAliasing, Filter, Glyph, GlyphPixelSnap, MaskMode, NormalizedCoord, Paint, PaintRef,
+    PaintScene, RenderContext,
 };
 use glifo::FontEmbolden;
 use kurbo::{Affine, Diagonal2, Rect, Shape, Stroke};
@@ -397,7 +397,7 @@ impl PaintScene for WebGlScenePainter<'_> {
         &'a mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -416,7 +416,7 @@ impl PaintScene for WebGlScenePainter<'_> {
                 pattern,
                 font,
                 font_size,
-                hint,
+                pixel_snap,
                 normalized_coords,
                 embolden,
                 style,
@@ -434,9 +434,12 @@ impl PaintScene for WebGlScenePainter<'_> {
 
         self.scene
             .set_aliasing_threshold((!anti_aliasing.is_enabled()).then_some(127));
+        // glifo snaps atlas-cached and hinted glyphs to whole pixels vertically.
         let glyph_caching = anti_aliasing.is_enabled()
+            && pixel_snap.snaps_baseline()
             && self.glyph_caching
             && supports_glyph_caching(transform, glyph_transform);
+        let hint = pixel_snap.hints();
         let style: StyleRef<'a> = style.into();
         match style {
             StyleRef::Fill(fill) => {

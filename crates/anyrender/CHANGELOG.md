@@ -5,6 +5,12 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `GlyphPixelSnap` replaces the `hint` flag of `PaintScene::draw_glyphs` and `GlyphRunCommand` (breaking). `Hinted` and `Baseline` match `hint: true` and `hint: false`. The new `None` mode also stops snapping the baseline to whole device pixels, so text under an animated vertical transform moves smoothly.
+
 ## [0.15.1] - 2026-11-24
 
 ### Changed

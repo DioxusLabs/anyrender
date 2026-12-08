@@ -13,8 +13,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyrender::{
-    AntiAliasing, BoxShadowGeometry, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect,
-    NormalizedCoord, Paint as AnyPaint, PaintRef, PaintScene, RenderContext,
+    AntiAliasing, BoxShadowGeometry, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode,
+    NonUniformRoundedRect, NormalizedCoord, Paint as AnyPaint, PaintRef, PaintScene, RenderContext,
 };
 use kurbo::{Affine, PathEl, Point, Shape, Stroke, Vec2};
 use peniko::{
@@ -732,7 +732,7 @@ impl PaintScene for TinySkiaScenePainter {
         &'s mut self,
         font: &'a FontData,
         font_size: f32,
-        _hint: bool,
+        _pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         _embolden: Vec2,
         style: impl Into<StyleRef<'a>>,
