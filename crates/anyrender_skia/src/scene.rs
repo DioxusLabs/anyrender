@@ -13,8 +13,8 @@ use anyrender::{AntiAliasing, GlyphPixelSnap, PaintScene, RenderContext};
 use peniko::color::{AlphaColor, LinearSrgb, Srgb};
 use skia_safe::{
     BlendMode as SkBlendMode, BlurStyle, Canvas, ClipOp, Color, ColorFilter, ColorSpace, Data,
-    Font, FontArguments, FontHinting, FontMgr, GlyphId, ImageFilter, MaskFilter, Paint, PaintCap,
-    PaintJoin, PaintStyle, PathEffect, Picture, PictureRecorder, Point, Point3, RRect, Shader,
+    Font, FontArguments, FontHinting, FontMgr, GlyphId, Image, ImageFilter, MaskFilter, Paint,
+    PaintCap, PaintJoin, PaintStyle, PathEffect, Picture, PictureRecorder, Point, Point3, RRect,
     TileMode, Typeface,
     canvas::{GlyphPositions, SaveLayerRec},
     font::Edging,
@@ -37,7 +37,7 @@ pub struct SkiaSceneCache {
         GenerationalCache<u64, Option<crate::ct_collection::CollectionDescriptors>>,
     typeface: GenerationalCache<(u64, u32), Typeface>,
     normalized_typeface: GenerationalCache<NormalizedTypefaceCacheKey, Typeface>,
-    image_shader: GenerationalCache<u64, Shader>,
+    image: GenerationalCache<u64, Image>,
     pattern_picture: GenerationalCache<u64, Picture>,
     font: GenerationalCache<FontCacheKey, Font>,
     font_mgr: FontMgr,
@@ -57,7 +57,7 @@ impl SkiaSceneCache {
         self.collection_descriptors.next_gen();
         self.typeface.next_gen();
         self.normalized_typeface.next_gen();
-        self.image_shader.next_gen();
+        self.image.next_gen();
         self.pattern_picture.next_gen();
         self.font.next_gen();
     }
@@ -74,7 +74,7 @@ impl Default for SkiaSceneCache {
             collection_descriptors: GenerationalCache::new(10),
             typeface: GenerationalCache::new(1),
             normalized_typeface: GenerationalCache::new(1),
-            image_shader: GenerationalCache::new(1),
+            image: GenerationalCache::new(1),
             pattern_picture: GenerationalCache::new(1),
             font: GenerationalCache::new(10),
             font_mgr: FontMgr::new(),
@@ -165,21 +165,22 @@ impl SkiaScenePainter<'_> {
                     .set_shader(sk_peniko::shader_from_gradient(gradient, brush_transform));
             }
             anyrender::Paint::Image(image_brush) => {
-                if let Some(shader) = self.cache.image_shader.hit(&image_brush.image.data.id()) {
-                    self.cache.paint.set_shader(shader.clone());
-                    self.set_paint_alpha(image_brush.sampler.alpha);
-                    return;
-                }
-
-                let image_shader = sk_peniko::shader_from_image_brush(image_brush, brush_transform);
-
-                if let Some(shader) = &image_shader {
-                    self.cache
-                        .image_shader
-                        .insert(image_brush.image.data.id(), shader.clone());
-                }
-
-                self.cache.paint.set_shader(image_shader);
+                // Only the decoded image is cached: the shader depends on this brush's
+                // transform and sampler, which differ between draws of the same image.
+                let blob_id = image_brush.image.data.id();
+                let image = match self.cache.image.hit(&blob_id) {
+                    Some(image) => image.clone(),
+                    None => {
+                        let image = sk_peniko::image_from_image_data(image_brush.image);
+                        self.cache.image.insert(blob_id, image.clone());
+                        image
+                    }
+                };
+                self.cache.paint.set_shader(sk_peniko::shader_from_image(
+                    image,
+                    image_brush.sampler,
+                    brush_transform,
+                ));
                 self.set_paint_alpha(image_brush.sampler.alpha);
             }
 
@@ -1382,8 +1383,8 @@ fn distant_light_direction(light: &DistantLightSource) -> Point3 {
 mod sk_peniko {
     use peniko::color::{AlphaColor, ColorSpaceTag, HueDirection, Srgb};
     use peniko::{
-        BlendMode, Compose, Extend, Gradient, GradientKind, ImageAlphaType, ImageBrush, ImageData,
-        ImageFormat, InterpolationAlphaSpace, Mix,
+        BlendMode, Compose, Extend, Gradient, GradientKind, ImageAlphaType, ImageData, ImageFormat,
+        ImageSampler, InterpolationAlphaSpace, Mix,
     };
     use peniko::{Fill, color::DynamicColor};
     use skia_safe::AlphaType as SkAlphaType;
@@ -1391,6 +1392,7 @@ mod sk_peniko {
     use skia_safe::Color4f as SkColor4f;
     use skia_safe::ColorType as SkColorType;
     use skia_safe::Data as SkData;
+    use skia_safe::Image as SkImage;
     use skia_safe::ImageInfo as SkImageInfo;
     use skia_safe::PathFillType as SkPathFillType;
     use skia_safe::SamplingOptions as SkSamplingOptions;
@@ -1403,12 +1405,7 @@ mod sk_peniko {
         linear_gradient, radial_gradient, sweep_gradient, two_point_conical_gradient,
     };
 
-    pub(super) fn shader_from_image_brush(
-        image_brush: ImageBrush<&ImageData>,
-        brush_transform: Option<kurbo::Affine>,
-    ) -> Option<SkShader> {
-        let image_data = image_brush.image;
-
+    pub(super) fn image_from_image_data(image_data: &ImageData) -> SkImage {
         let image_info = SkImageInfo::new(
             (image_data.width as i32, image_data.height as i32),
             match image_data.format {
@@ -1423,11 +1420,16 @@ mod sk_peniko {
             None,
         );
         let pixels = SkData::new_with_owner(image_data.data.clone());
-        let image =
-            skia_safe::images::raster_from_data(&image_info, pixels, image_info.min_row_bytes())
-                .unwrap();
+        skia_safe::images::raster_from_data(&image_info, pixels, image_info.min_row_bytes())
+            .unwrap()
+    }
 
-        let sampling = match image_brush.sampler.quality {
+    pub(super) fn shader_from_image(
+        image: SkImage,
+        sampler: ImageSampler,
+        brush_transform: Option<kurbo::Affine>,
+    ) -> Option<SkShader> {
+        let sampling = match sampler.quality {
             peniko::ImageQuality::Low => {
                 SkSamplingOptions::new(skia_safe::FilterMode::Nearest, skia_safe::MipmapMode::None)
             }
@@ -1443,8 +1445,8 @@ mod sk_peniko {
         skia_safe::shaders::image(
             image,
             (
-                tile_mode_from_extend(image_brush.sampler.x_extend),
-                tile_mode_from_extend(image_brush.sampler.y_extend),
+                tile_mode_from_extend(sampler.x_extend),
+                tile_mode_from_extend(sampler.y_extend),
             ),
             &sampling,
             &brush_transform.map(super::sk_kurbo::matrix_from_affine),
