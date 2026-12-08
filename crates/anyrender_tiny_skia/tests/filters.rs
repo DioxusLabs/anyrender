@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use anyrender::filters::{
     EdgeMode, Filter, FilterColorSpace, FilterEffect, FilterId, FilterImage, FilterInput,
-    FilterInputs,
+    FilterInputs, FilterSource,
     blur::GaussianBlurFilter,
     color_transformation::ColorMatrix,
     composite::CompositeOperator,
@@ -78,8 +78,11 @@ fn filters_respect_color_space() {
 
 /// Renders `filter` over a full-size layer containing an opaque red square.
 fn render_filter(filter: Filter) -> Vec<u8> {
+    render_filter_in_clip(filter, FULL)
+}
+
+fn render_filter_in_clip(filter: Filter, clip: Rect) -> Vec<u8> {
     let filter = Arc::new(filter);
-    let rect = Rect::new(0.0, 0.0, SIZE as f64, SIZE as f64);
     render_to_buffer::<TinySkiaImageRenderer, _>(
         |scene| {
             scene.push_layer(
@@ -87,7 +90,7 @@ fn render_filter(filter: Filter) -> Vec<u8> {
                 Mix::Normal,
                 1.0,
                 Affine::IDENTITY,
-                &rect,
+                &clip,
                 Some(filter.clone()),
                 None,
             );
@@ -96,7 +99,7 @@ fn render_filter(filter: Filter) -> Vec<u8> {
                 Affine::IDENTITY,
                 Color::from_rgb8(255, 0, 0),
                 None,
-                &rect,
+                &FULL,
                 AntiAliasing::Enabled,
             );
             scene.pop_layer();
@@ -185,6 +188,30 @@ fn primitives_are_clipped_to_their_own_filter_region() {
 }
 
 #[test]
+fn results_are_clipped_before_entering_a_smaller_filter_region() {
+    let mut filter = Filter::new(FULL);
+    let flood = green_flood(&mut filter, FULL);
+    filter.set_region(Rect::new(0.0, 0.0, 8.0, SIZE as f64));
+    filter.add(
+        FilterEffect::Offset(Vec2::new(-4.0, 0.0)),
+        FilterInputs::single(FilterInput::Result(flood)),
+    );
+    let buffer = render_filter(filter);
+    assert_close(pixel(&buffer, 2, 8), [0, 255, 0, 255]);
+    assert_close(pixel(&buffer, 6, 8), [0, 0, 0, 0]);
+}
+
+#[test]
+fn unsupported_sources_are_transparent() {
+    let mut filter = Filter::new(FULL);
+    filter.add(
+        FilterEffect::Offset(Vec2::ZERO),
+        FilterInputs::single(FilterInput::Source(FilterSource::BackgroundImage)),
+    );
+    assert_close(pixel(&render_filter(filter), 8, 8), [0, 0, 0, 0]);
+}
+
+#[test]
 fn tile_repeats_its_input_subregion() {
     let mut filter = Filter::new(FULL);
     let flood = green_flood(&mut filter, Rect::new(0.0, 0.0, 4.0, 4.0));
@@ -233,18 +260,19 @@ fn image_renders_its_scene() {
         Affine::IDENTITY,
         Color::from_rgb8(0, 255, 0),
         None,
-        &Rect::new(0.0, 0.0, 8.0, 8.0),
+        &Rect::new(4.0, 2.0, 10.0, 8.0),
         AntiAliasing::Enabled,
     );
     let mut filter = Filter::new(FULL);
-    filter.add_with_color_space(
+    filter.add_with_subregion(
         FilterEffect::Image(FilterImage { scene: content }),
         FilterInputs::NONE,
         FilterColorSpace::LinearRgb,
+        Some(Rect::new(4.0, 2.0, 10.0, 8.0)),
     );
     let buffer = render_filter(filter);
-    assert_close(pixel(&buffer, 2, 2), [0, 255, 0, 255]);
-    assert_close(pixel(&buffer, 12, 12), [0, 0, 0, 0]);
+    assert_close(pixel(&buffer, 5, 3), [0, 255, 0, 255]);
+    assert_close(pixel(&buffer, 3, 3), [0, 0, 0, 0]);
 }
 
 fn turbulence(seed: f32) -> Vec<u8> {
@@ -331,6 +359,17 @@ fn partial_alpha_pixels(transform: Affine, clip: Rect) -> usize {
 fn axis_aligned_filter_region_is_a_hard_clip() {
     let clip = Rect::new(2.5, 2.5, 12.25, 12.75);
     assert_eq!(partial_alpha_pixels(Affine::IDENTITY, clip), 0);
+}
+
+#[test]
+fn fractional_filter_layer_rounds_origin_and_size_separately() {
+    let region = Rect::new(2.5, 2.5, 12.25, 12.25);
+    let mut filter = Filter::new(region);
+    green_flood(&mut filter, region);
+    let buffer = render_filter_in_clip(filter, region);
+    assert_close(pixel(&buffer, 11, 11), [0, 255, 0, 255]);
+    assert_close(pixel(&buffer, 12, 11), [0, 0, 0, 0]);
+    assert_close(pixel(&buffer, 11, 12), [0, 0, 0, 0]);
 }
 
 #[test]
