@@ -1515,35 +1515,30 @@ mod sk_peniko {
                     ),
                 };
 
-                if start_center == end_center && start_radius == end_radius {
-                    radial_gradient(
-                        (start_center, start_radius),
-                        &skia_safe::gradient::Gradient::new(
-                            Colors::new(
-                                &colors[..],
-                                Some(&positions[..]),
-                                tile_mode_from_extend(gradient.extend),
-                                None,
-                            ),
-                            interpolation,
-                        ),
-                        &brush_transform.map(super::sk_kurbo::matrix_from_affine),
-                    )
-                    .unwrap()
+                let skia_gradient = skia_safe::gradient::Gradient::new(
+                    Colors::new(
+                        &colors[..],
+                        Some(&positions[..]),
+                        tile_mode_from_extend(gradient.extend),
+                        None,
+                    ),
+                    interpolation,
+                );
+                let local_matrix = brush_transform.map(super::sk_kurbo::matrix_from_affine);
+
+                // Identical circles are only a hard edge with pad extend. With repeat or
+                // reflect, Skia's two-point conical gradient averages the colours into a flat
+                // fill, so these stay radial bands.
+                let identical_circles = start_center == end_center && start_radius == end_radius;
+                if identical_circles && gradient.extend != Extend::Pad {
+                    radial_gradient((start_center, start_radius), &skia_gradient, &local_matrix)
+                        .unwrap()
                 } else {
                     two_point_conical_gradient(
                         (start_center, start_radius),
                         (end_center, end_radius),
-                        &skia_safe::gradient::Gradient::new(
-                            Colors::new(
-                                &colors[..],
-                                Some(&positions[..]),
-                                tile_mode_from_extend(gradient.extend),
-                                None,
-                            ),
-                            interpolation,
-                        ),
-                        &brush_transform.map(super::sk_kurbo::matrix_from_affine),
+                        &skia_gradient,
+                        &local_matrix,
                     )
                     .unwrap()
                 }

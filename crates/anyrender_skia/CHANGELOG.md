@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Two-point radial gradients with identical circles and pad extend have a hard edge: the first stop inside the radius and the last outside.
 - Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline.
 - `push_layer` with a `Filter` without nodes no longer panics and draws the layer unfiltered.
 
