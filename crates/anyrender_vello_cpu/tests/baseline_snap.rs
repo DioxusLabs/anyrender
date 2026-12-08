@@ -54,7 +54,8 @@ fn baselines_move_continuously_without_baseline_snap() {
     let center = |dy, baseline_snap| ink_center_y(&font, dy, baseline_snap);
 
     let snapped = center(0.0, GlyphBaselineSnap::Enabled);
-    assert_eq!(center(0.25, GlyphBaselineSnap::Enabled), snapped);
+    // CoreGraphics snaps baselines up and Skia to the nearest pixel: both keep this one in place.
+    assert_eq!(center(-0.25, GlyphBaselineSnap::Enabled), snapped);
 
     let unsnapped = center(0.0, GlyphBaselineSnap::Disabled);
     for dy in [0.125, 0.25, 0.5, 0.75] {
