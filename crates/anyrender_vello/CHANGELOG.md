@@ -5,6 +5,13 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-12-08
+
+### Changed
+
+- Updated to AnyRender 0.16 (breaking). Only `GlyphPixelSnap::Hinted` hints glyphs ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `vello` to 0.12.1 ([#264](https://github.com/DioxusLabs/anyrender/pull/264)).
+
 ## [0.16.1] - 2026-11-24
 
 ### Fixed

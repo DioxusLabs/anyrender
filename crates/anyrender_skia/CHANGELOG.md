@@ -5,23 +5,27 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.14.0] - 2026-12-08
 
 ### Added
 
-- `GlyphPixelSnap::None` turns off Skia's baseline snapping, as well as hinting, for a run.
-- `SkiaScenePainter::with_base_color` sets the color `reset` clears to.
+- `GlyphPixelSnap::None` turns off Skia's baseline snapping, as well as hinting, for a run ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- `SkiaScenePainter::with_base_color` sets the color `reset` clears to ([#279](https://github.com/DioxusLabs/anyrender/pull/279)).
+
+### Changed
+
+- Updated to AnyRender 0.16 (breaking) ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `skrifa` to 0.50 ([#265](https://github.com/DioxusLabs/anyrender/pull/265)).
 
 ### Fixed
 
-- `PaintScene::reset` clears to the renderer's base color (transparent for `SkiaImageRenderer`, `base_color` for `SkiaWindowRenderer`) instead of always white.
-- The `ImageBrush` sampler alpha now multiplies the opacity of filled, stroked and glyph draws.
-- Dash patterns with an odd number of entries are repeated once, as in SVG, instead of drawing a solid line.
-- Two-point radial gradients with identical circles and pad extend have a hard edge: the first stop inside the radius and the last outside.
-- Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline.
-- `push_layer` with a `Filter` without nodes no longer panics and draws the layer unfiltered.
-- Image brushes drawn from the same image data no longer share the first draw's transform, extend mode and quality.
-- `PaintScene::reset` clears to the renderer's base color (transparent for `SkiaImageRenderer`, `base_color` for `SkiaWindowRenderer`) instead of always white.
+- `PaintScene::reset` clears to the renderer's base color (transparent for `SkiaImageRenderer`, `base_color` for `SkiaWindowRenderer`) instead of always white ([#273](https://github.com/DioxusLabs/anyrender/pull/273)).
+- The `ImageBrush` sampler alpha now multiplies the opacity of filled, stroked and glyph draws ([#268](https://github.com/DioxusLabs/anyrender/pull/268)).
+- Dash patterns with an odd number of entries are repeated once, as in SVG, instead of drawing a solid line ([#270](https://github.com/DioxusLabs/anyrender/pull/270)).
+- Two-point radial gradients with identical circles and pad extend have a hard edge: the first stop inside the radius and the last outside ([#272](https://github.com/DioxusLabs/anyrender/pull/272)).
+- Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline ([#271](https://github.com/DioxusLabs/anyrender/pull/271)).
+- `push_layer` with a `Filter` without nodes no longer panics and draws the layer unfiltered ([#269](https://github.com/DioxusLabs/anyrender/pull/269)).
+- Image brushes drawn from the same image data no longer share the first draw's transform, extend mode and quality ([#281](https://github.com/DioxusLabs/anyrender/pull/281)).
 
 ## [0.13.1] - 2026-11-24
 
