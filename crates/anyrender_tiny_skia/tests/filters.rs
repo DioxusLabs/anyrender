@@ -78,8 +78,11 @@ fn filters_respect_color_space() {
 
 /// Renders `filter` over a full-size layer containing an opaque red square.
 fn render_filter(filter: Filter) -> Vec<u8> {
+    render_filter_in_clip(filter, FULL)
+}
+
+fn render_filter_in_clip(filter: Filter, clip: Rect) -> Vec<u8> {
     let filter = Arc::new(filter);
-    let rect = Rect::new(0.0, 0.0, SIZE as f64, SIZE as f64);
     render_to_buffer::<TinySkiaImageRenderer, _>(
         |scene| {
             scene.push_layer(
@@ -87,7 +90,7 @@ fn render_filter(filter: Filter) -> Vec<u8> {
                 Mix::Normal,
                 1.0,
                 Affine::IDENTITY,
-                &rect,
+                &clip,
                 Some(filter.clone()),
                 None,
             );
@@ -96,7 +99,7 @@ fn render_filter(filter: Filter) -> Vec<u8> {
                 Affine::IDENTITY,
                 Color::from_rgb8(255, 0, 0),
                 None,
-                &rect,
+                &FULL,
                 AntiAliasing::Enabled,
             );
             scene.pop_layer();
@@ -356,6 +359,17 @@ fn partial_alpha_pixels(transform: Affine, clip: Rect) -> usize {
 fn axis_aligned_filter_region_is_a_hard_clip() {
     let clip = Rect::new(2.5, 2.5, 12.25, 12.75);
     assert_eq!(partial_alpha_pixels(Affine::IDENTITY, clip), 0);
+}
+
+#[test]
+fn fractional_filter_layer_rounds_origin_and_size_separately() {
+    let region = Rect::new(2.5, 2.5, 12.25, 12.25);
+    let mut filter = Filter::new(region);
+    green_flood(&mut filter, region);
+    let buffer = render_filter_in_clip(filter, region);
+    assert_close(pixel(&buffer, 11, 11), [0, 255, 0, 255]);
+    assert_close(pixel(&buffer, 12, 11), [0, 0, 0, 0]);
+    assert_close(pixel(&buffer, 11, 12), [0, 0, 0, 0]);
 }
 
 #[test]

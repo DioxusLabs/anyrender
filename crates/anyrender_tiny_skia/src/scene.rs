@@ -269,6 +269,13 @@ impl TinySkiaScenePainter {
         } else {
             parent
         };
+        let bbox = if has_filter && bbox.is_finite() {
+            // Match resvg's filter target: floor the origin, then round up the size.
+            let origin = Point::new(bbox.x0.floor(), bbox.y0.floor());
+            kurbo::Rect::from_origin_size(origin, (bbox.width().ceil(), bbox.height().ceil()))
+        } else {
+            bbox
+        };
         let clip_rect = round_out_within(bbox, bounds);
         let rect = match clip_rect {
             _ if full_extent => parent,
@@ -277,9 +284,8 @@ impl TinySkiaScenePainter {
         };
         let empty = clip_rect.is_none() && !full_extent;
 
-        // The filter region is a hard clip (Filter Effects 1 §8). Browsers round an axis-aligned
-        // region out to whole pixels rather than anti-aliasing its edges, so `region` alone
-        // expresses it; a rotated or skewed region still needs the mask for its edges.
+        // The filter region is a hard clip (Filter Effects 1 §8). An axis-aligned region uses
+        // whole pixels rather than anti-aliasing its edges; other clips still need a mask.
         let hard_filter_clip = has_filter && is_axis_aligned(transform);
         let needs_mask = !empty
             && !hard_filter_clip
