@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `PaintScene::reset` clears to the renderer's base color (transparent for `SkiaImageRenderer`, `base_color` for `SkiaWindowRenderer`) instead of always white.
 - The `ImageBrush` sampler alpha now multiplies the opacity of filled, stroked and glyph draws.
 - Dash patterns with an odd number of entries are repeated once, as in SVG, instead of drawing a solid line.
 - Two-point radial gradients with identical circles and pad extend have a hard edge: the first stop inside the radius and the last outside.

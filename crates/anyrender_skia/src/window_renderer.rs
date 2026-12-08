@@ -345,6 +345,7 @@ impl WindowRenderer for SkiaWindowRenderer {
         draw_fn(&mut SkiaScenePainter {
             inner: surface.canvas(),
             cache: &mut state.scene_cache,
+            base_color: self.options.base_color,
         });
         timer.record_time("cmd");
 
