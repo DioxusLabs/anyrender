@@ -76,7 +76,7 @@ softbuffer = "0.4"
 pixels = "0.17"
 
 # SVG
-usvg = { version = "0.50.0", default-features = false }
+usvg = { version = "0.51.0", default-features = false }
 image = { version = "0.25", default-features = false }
 png = "0.18"
 

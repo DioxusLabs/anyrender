@@ -9,7 +9,8 @@ const SIZE: u32 = 300;
 fn render(body: &str) -> Vec<u8> {
     let svg =
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">{body}</svg>"#);
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     render_to_buffer::<TinySkiaImageRenderer, _>(
         |scene| anyrender_svg::render_svg_tree(scene, &tree, Affine::scale(1.5)),
         SIZE,
