@@ -9,7 +9,8 @@ use kurbo::Affine;
 const SIZE: u32 = 100;
 
 fn render<R: ImageRenderer>(svg: &str) -> Vec<u8> {
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     render_to_buffer::<R, _>(
         |scene| anyrender_svg::render_svg_tree(scene, &tree, Affine::IDENTITY),
         SIZE,
@@ -652,7 +653,8 @@ fn svg_pattern_is_shared() {
         <rect x="50" width="40" height="40" fill="url(#p)"/>
         <rect y="50" width="40" height="40" fill="none" stroke="url(#p)"/>
     </svg>"#;
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     let mut scene = Scene::new();
     anyrender_svg::render_svg_tree(&mut scene, &tree, Affine::IDENTITY);
     let ids: Vec<_> = scene
