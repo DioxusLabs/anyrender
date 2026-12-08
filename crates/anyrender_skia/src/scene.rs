@@ -100,6 +100,11 @@ impl SkiaScenePainter<'_> {
         }
     }
 
+    /// Set the color `reset` clears the canvas to. Defaults to transparent.
+    pub fn with_base_color(self, base_color: Color) -> Self {
+        Self { base_color, ..self }
+    }
+
     fn reset_paint(&mut self) {
         self.cache.paint.reset();
         self.cache.paint.set_anti_alias(true);
