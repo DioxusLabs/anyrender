@@ -862,6 +862,10 @@ fn lerp_f32(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn convert_filter(filter: &Filter) -> Option<ImageFilter> {
+    if filter.nodes().is_empty() {
+        return None;
+    }
+
     // Convert each node once, in order, so that inputs are looked up rather than reconverted.
     let mut results: Vec<(Option<ImageFilter>, FilterColorSpace)> =
         Vec::with_capacity(filter.nodes().len());
