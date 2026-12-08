@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `SkiaScenePainter::with_base_color` sets the color `reset` clears to.
+
 ### Fixed
 
 - Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline.
