@@ -9,14 +9,12 @@ edition.workspace = true
 
 [dependencies]
 anyrender = { workspace = true }
-image_filters_types = { workspace = true }
+filtra = "0.1.1"
 
 debug_timer = { workspace = true }
 kurbo = { workspace = true }
 peniko = { workspace = true }
 tiny-skia = "0.12"
-bytemuck = "1"
-rgb = "0.8"
 skrifa = { workspace = true }
 
 # WindowRenderer backends
@@ -34,4 +32,3 @@ log_frame_times = [
 
 [package.metadata.docs.rs]
 features = ["pixels_window_renderer", "softbuffer_window_renderer"]
-
