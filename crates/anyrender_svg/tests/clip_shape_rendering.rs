@@ -13,7 +13,9 @@ fn check_clip_shape_rendering<R: ImageRenderer>() {
                 <rect width="64" height="64" fill="white" clip-path="url(#clip)"/>
             </svg>"#
         );
-        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
+        let tree =
+            usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default())
+                .unwrap();
         let buffer = render_to_buffer::<R, _>(
             |scene| anyrender_svg::render_svg_tree(scene, &tree, Affine::IDENTITY),
             64,

@@ -253,6 +253,10 @@ impl SkiaScenePainter<'_> {
                     self.cache
                         .dash_intervals
                         .extend(stroke.dash_pattern.iter().map(|dash| *dash as f32));
+                    // Skia needs an even count; the SVG rule repeats an odd pattern once.
+                    if self.cache.dash_intervals.len() % 2 == 1 {
+                        self.cache.dash_intervals.extend_from_within(..);
+                    }
                     self.cache.paint.set_path_effect(PathEffect::dash(
                         self.cache.dash_intervals.as_slice(),
                         stroke.dash_offset as f32,
@@ -645,6 +649,11 @@ impl PaintScene for SkiaScenePainter<'_> {
         shape: &impl kurbo::Shape,
         anti_aliasing: AntiAliasing,
     ) {
+        // Skia draws a hairline for a zero-width stroke.
+        if style.width <= 0.0 {
+            return;
+        }
+
         let brush: anyrender::PaintRef<'a> = brush.into();
         self.record_pattern(&brush);
         self.set_matrix(transform);
@@ -694,6 +703,12 @@ impl PaintScene for SkiaScenePainter<'_> {
     ) {
         self.set_matrix(transform);
         if glyph_transform.is_some_and(|g| !g.is_finite() || g.determinant() == 0.0) {
+            return;
+        }
+
+        let style = style.into();
+        // Skia draws a hairline for a zero-width stroke.
+        if matches!(style, peniko::StyleRef::Stroke(stroke) if stroke.width <= 0.0) {
             return;
         }
 
@@ -864,6 +879,10 @@ fn lerp_f32(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn convert_filter(filter: &Filter) -> Option<ImageFilter> {
+    if filter.nodes().is_empty() {
+        return None;
+    }
+
     // Convert each node once, in order, so that inputs are looked up rather than reconverted.
     let mut results: Vec<(Option<ImageFilter>, FilterColorSpace)> =
         Vec::with_capacity(filter.nodes().len());
@@ -1502,35 +1521,30 @@ mod sk_peniko {
                     ),
                 };
 
-                if start_center == end_center && start_radius == end_radius {
-                    radial_gradient(
-                        (start_center, start_radius),
-                        &skia_safe::gradient::Gradient::new(
-                            Colors::new(
-                                &colors[..],
-                                Some(&positions[..]),
-                                tile_mode_from_extend(gradient.extend),
-                                None,
-                            ),
-                            interpolation,
-                        ),
-                        &brush_transform.map(super::sk_kurbo::matrix_from_affine),
-                    )
-                    .unwrap()
+                let skia_gradient = skia_safe::gradient::Gradient::new(
+                    Colors::new(
+                        &colors[..],
+                        Some(&positions[..]),
+                        tile_mode_from_extend(gradient.extend),
+                        None,
+                    ),
+                    interpolation,
+                );
+                let local_matrix = brush_transform.map(super::sk_kurbo::matrix_from_affine);
+
+                // Identical circles are only a hard edge with pad extend. With repeat or
+                // reflect, Skia's two-point conical gradient averages the colours into a flat
+                // fill, so these stay radial bands.
+                let identical_circles = start_center == end_center && start_radius == end_radius;
+                if identical_circles && gradient.extend != Extend::Pad {
+                    radial_gradient((start_center, start_radius), &skia_gradient, &local_matrix)
+                        .unwrap()
                 } else {
                     two_point_conical_gradient(
                         (start_center, start_radius),
                         (end_center, end_radius),
-                        &skia_safe::gradient::Gradient::new(
-                            Colors::new(
-                                &colors[..],
-                                Some(&positions[..]),
-                                tile_mode_from_extend(gradient.extend),
-                                None,
-                            ),
-                            interpolation,
-                        ),
-                        &brush_transform.map(super::sk_kurbo::matrix_from_affine),
+                        &skia_gradient,
+                        &local_matrix,
                     )
                     .unwrap()
                 }
