@@ -44,25 +44,32 @@ impl AntiAliasing {
     }
 }
 
-/// Whether glyph baselines are snapped to whole device pixels.
+/// How glyphs are fitted to the device pixel grid.
 ///
-/// Snapping keeps static text crisp. Disabling it lets text under an animated vertical transform
-/// move smoothly along with other content instead of jumping a whole pixel at a time. Backends
-/// that don't snap baselines ignore it.
+/// Only vertical positions are affected: horizontal glyph positions keep the backend's subpixel
+/// positioning in every mode. Backends that neither hint nor snap glyphs ignore it.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub enum GlyphBaselineSnap {
-    /// Baselines are snapped to whole device pixels where the backend does so.
+pub enum GlyphPixelSnap {
+    /// Hints glyph outlines and snaps the baseline to a whole device pixel.
     #[default]
-    Enabled,
-    /// Baselines are placed at their exact, possibly fractional, positions.
-    Disabled,
+    Hinted,
+    /// Snaps the baseline to a whole device pixel without hinting outlines.
+    Baseline,
+    /// Places glyphs at their exact, possibly fractional, vertical positions without hinting, so
+    /// text under an animated vertical transform moves smoothly instead of a whole pixel at a time.
+    None,
 }
 
-impl GlyphBaselineSnap {
-    /// Returns `true` if baselines are snapped to whole device pixels.
-    pub fn is_enabled(&self) -> bool {
-        *self == Self::Enabled
+impl GlyphPixelSnap {
+    /// Returns `true` if glyph outlines are hinted.
+    pub fn hints(&self) -> bool {
+        *self == Self::Hinted
+    }
+
+    /// Returns `true` if the baseline is snapped to a whole device pixel.
+    pub fn snaps_baseline(&self) -> bool {
+        *self != Self::None
     }
 }
 

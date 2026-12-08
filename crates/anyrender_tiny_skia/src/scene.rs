@@ -13,7 +13,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyrender::{
-    AntiAliasing, BoxShadowGeometry, BoxShadowKind, Filter, Glyph, GlyphBaselineSnap, MaskMode,
+    AntiAliasing, BoxShadowGeometry, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode,
     NonUniformRoundedRect, NormalizedCoord, Paint as AnyPaint, PaintRef, PaintScene, RenderContext,
 };
 use kurbo::{Affine, PathEl, Point, Shape, Stroke, Vec2};
@@ -732,7 +732,7 @@ impl PaintScene for TinySkiaScenePainter {
         &'s mut self,
         font: &'a FontData,
         font_size: f32,
-        _hint: bool,
+        _pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         _embolden: Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -742,7 +742,6 @@ impl PaintScene for TinySkiaScenePainter {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph> + Clone,
         anti_aliasing: AntiAliasing,
-        _baseline_snap: GlyphBaselineSnap,
     ) {
         let style = style.into();
         let brush = brush.into();

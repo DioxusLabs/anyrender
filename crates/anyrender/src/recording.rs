@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::filters::FilterImage;
 use crate::{
-    AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphBaselineSnap, MaskMode, NonUniformRoundedRect,
+    AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode, NonUniformRoundedRect,
     NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
 };
 use kurbo::{Affine, BezPath, Shape, Stroke, Vec2};
@@ -147,7 +147,12 @@ pub struct FillCommand<Brush = Paint> {
 pub struct GlyphRunCommand<Font = FontData, Brush = Paint> {
     pub font_data: Font,
     pub font_size: f32,
-    pub hint: bool,
+    /// Hinting and baseline snapping. Also reads the `hint` flag of older archives.
+    #[cfg_attr(
+        feature = "serde",
+        serde(alias = "hint", deserialize_with = "pixel_snap::deserialize")
+    )]
+    pub pixel_snap: GlyphPixelSnap,
     pub normalized_coords: Vec<NormalizedCoord>,
     #[cfg_attr(feature = "serde", serde(default = "Default::default"))]
     pub embolden: kurbo::Vec2,
@@ -165,12 +170,6 @@ pub struct GlyphRunCommand<Font = FontData, Brush = Paint> {
         serde(default, skip_serializing_if = "AntiAliasing::is_enabled")
     )]
     pub anti_aliasing: AntiAliasing,
-    /// Whether baselines are snapped to whole device pixels.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "GlyphBaselineSnap::is_enabled")
-    )]
-    pub baseline_snap: GlyphBaselineSnap,
 }
 
 /// Draw a box shadow cast by a box
@@ -270,7 +269,7 @@ impl Scene {
                 RenderCommand::GlyphRun(cmd) => painter.draw_glyphs(
                     &cmd.font_data,
                     cmd.font_size,
-                    cmd.hint,
+                    cmd.pixel_snap,
                     &cmd.normalized_coords,
                     cmd.embolden,
                     &cmd.style,
@@ -280,7 +279,6 @@ impl Scene {
                     cmd.glyph_transform,
                     cmd.glyphs.iter().copied(),
                     cmd.anti_aliasing,
-                    cmd.baseline_snap,
                 ),
                 RenderCommand::BoxShadow(cmd) => painter.draw_box_shadow(
                     transform * cmd.transform,
@@ -405,7 +403,7 @@ impl PaintScene for Scene {
         &'a mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -415,13 +413,12 @@ impl PaintScene for Scene {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph>,
         anti_aliasing: AntiAliasing,
-        baseline_snap: GlyphBaselineSnap,
     ) {
         let brush = self.convert_paint(paint_ref.into());
         let glyph_run = GlyphRunCommand {
             font_data: font.clone(),
             font_size,
-            hint,
+            pixel_snap,
             normalized_coords: normalized_coords.to_vec(),
             embolden,
             style: style.into().to_owned(),
@@ -431,7 +428,6 @@ impl PaintScene for Scene {
             glyph_transform,
             glyphs: glyphs.into_iter().collect(),
             anti_aliasing,
-            baseline_snap,
         };
         self.commands.push(RenderCommand::GlyphRun(glyph_run));
     }
@@ -465,6 +461,32 @@ impl PaintScene for Scene {
                 .into_iter()
                 .map(|cmd| cmd.apply_transform(scene_transform)),
         );
+    }
+}
+
+/// Serde helper that also reads the `hint: bool` that `GlyphPixelSnap` replaced.
+#[cfg(feature = "serde")]
+mod pixel_snap {
+    use serde::{Deserialize, Deserializer};
+
+    use crate::GlyphPixelSnap;
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum PixelSnapOrHint {
+        PixelSnap(GlyphPixelSnap),
+        Hint(bool),
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<GlyphPixelSnap, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(match PixelSnapOrHint::deserialize(deserializer)? {
+            PixelSnapOrHint::PixelSnap(pixel_snap) => pixel_snap,
+            PixelSnapOrHint::Hint(true) => GlyphPixelSnap::Hinted,
+            PixelSnapOrHint::Hint(false) => GlyphPixelSnap::Baseline,
+        })
     }
 }
 

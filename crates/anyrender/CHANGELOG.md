@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `GlyphBaselineSnap`, passed to `PaintScene::draw_glyphs` and stored in `GlyphRunCommand`. `GlyphBaselineSnap::Disabled` places baselines at fractional device positions so text under an animated vertical transform moves smoothly (breaking: `draw_glyphs` takes a new trailing argument; pass `GlyphBaselineSnap::Enabled` for the previous behaviour).
+- `GlyphPixelSnap` replaces the `hint` flag of `PaintScene::draw_glyphs` and `GlyphRunCommand` (breaking). `Hinted` and `Baseline` match `hint: true` and `hint: false`. The new `None` mode also stops snapping the baseline to whole device pixels, so text under an animated vertical transform moves smoothly.
 
 ## [0.15.1] - 2026-11-24
 

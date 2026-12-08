@@ -9,7 +9,7 @@ use anyrender::filters::turbulence::TurbulenceType;
 use anyrender::filters::{
     EdgeMode, Filter, FilterColorSpace, FilterEffect, FilterId, FilterInput, FilterSource,
 };
-use anyrender::{AntiAliasing, GlyphBaselineSnap, PaintScene, RenderContext};
+use anyrender::{AntiAliasing, GlyphPixelSnap, PaintScene, RenderContext};
 use peniko::color::{AlphaColor, LinearSrgb, Srgb};
 use skia_safe::{
     BlendMode as SkBlendMode, BlurStyle, Canvas, ClipOp, Color, ColorFilter, ColorSpace, Data,
@@ -698,7 +698,7 @@ impl PaintScene for SkiaScenePainter<'_> {
         &'s mut self,
         #[allow(unused_mut)] mut font: &'a peniko::FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [anyrender::NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<peniko::StyleRef<'a>>,
@@ -708,7 +708,6 @@ impl PaintScene for SkiaScenePainter<'_> {
         glyph_transform: Option<kurbo::Affine>,
         glyphs: impl Iterator<Item = anyrender::Glyph>,
         anti_aliasing: AntiAliasing,
-        baseline_snap: GlyphBaselineSnap,
     ) {
         self.set_matrix(transform);
         if glyph_transform.is_some_and(|g| !g.is_finite() || g.determinant() == 0.0) {
@@ -733,7 +732,7 @@ impl PaintScene for SkiaScenePainter<'_> {
         // CoreText doesn't hint outlines, and Skia only uses the hinting level there to decide
         // whether to request CoreText font smoothing (stem dilation). Request it for emboldened
         // text, which is how callers ask for the native macOS look.
-        let hint = hint
+        let hint = pixel_snap.hints()
             || (cfg!(any(target_os = "macos", target_os = "ios")) && embolden != kurbo::Vec2::ZERO);
 
         let Some(mut font) = self.get_or_cache_font(font, normalized_coords, font_size, hint)
@@ -743,7 +742,7 @@ impl PaintScene for SkiaScenePainter<'_> {
         if !anti_aliasing.is_enabled() {
             font.set_edging(skia_safe::font::Edging::Alias);
         }
-        font.set_baseline_snap(baseline_snap.is_enabled());
+        font.set_baseline_snap(pixel_snap.snaps_baseline());
 
         let mut offset = kurbo::Vec2::ZERO;
         if let Some(glyph_transform) = glyph_transform {

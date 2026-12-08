@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use anyrender::{
-    AntiAliasing, Filter, GlyphBaselineSnap, MaskMode, NormalizedCoord, Paint, PaintRef,
-    PaintScene, RenderContext, ResourceId,
+    AntiAliasing, Filter, GlyphPixelSnap, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
+    RenderContext, ResourceId,
 };
 use kurbo::{Affine, Rect, Shape, Stroke};
 use peniko::{
@@ -232,7 +232,7 @@ impl PaintScene for VelloScenePainter<'_, '_> {
         &'a mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -242,7 +242,6 @@ impl PaintScene for VelloScenePainter<'_, '_> {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = anyrender::Glyph> + Clone,
         _anti_aliasing: AntiAliasing,
-        baseline_snap: GlyphBaselineSnap,
     ) {
         let paint: anyrender::PaintRef<'a> = paint.into();
         if let anyrender::Paint::Pattern(pattern) = paint {
@@ -253,7 +252,7 @@ impl PaintScene for VelloScenePainter<'_, '_> {
                 pattern,
                 font,
                 font_size,
-                hint,
+                pixel_snap,
                 normalized_coords,
                 embolden,
                 style,
@@ -261,7 +260,6 @@ impl PaintScene for VelloScenePainter<'_, '_> {
                 transform,
                 glyph_transform,
                 glyphs,
-                baseline_snap,
                 cull_rect,
                 |painter, tile_transform| painter.inner.append(&tile_scene, Some(tile_transform)),
             );
@@ -272,7 +270,7 @@ impl PaintScene for VelloScenePainter<'_, '_> {
         self.inner
             .draw_glyphs(font)
             .font_size(font_size)
-            .hint(hint)
+            .hint(pixel_snap.hints())
             .normalized_coords(normalized_coords)
             .font_embolden(vello::FontEmbolden::new(kurbo::Diagonal2::new(
                 embolden.x, embolden.y,

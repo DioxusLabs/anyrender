@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Glyph runs keep their `GlyphBaselineSnap`. It is omitted when enabled, so existing archives still load.
+- Glyph runs store their `GlyphPixelSnap` in place of `hint`, in archive format version 4. Archives from older versions still load, with `hint` read as `Hinted` or `Baseline`.
 
 ## [0.9.0] - 2026-11-16
 

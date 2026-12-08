@@ -1,8 +1,8 @@
 //! A dummy implementation of the AnyRender traits while simply ignores all commands
 
 use crate::{
-    AntiAliasing, Filter, GlyphBaselineSnap, ImageRenderer, PaintScene, RenderContext,
-    WindowHandle, WindowRenderer,
+    AntiAliasing, Filter, GlyphPixelSnap, ImageRenderer, PaintScene, RenderContext, WindowHandle,
+    WindowRenderer,
 };
 use std::sync::Arc;
 
@@ -156,7 +156,7 @@ impl PaintScene for NullScenePainter {
         &'s mut self,
         _font: &'a peniko::FontData,
         _font_size: f32,
-        _hint: bool,
+        _pixel_snap: GlyphPixelSnap,
         _normalized_coords: &'a [crate::NormalizedCoord],
         _embolden: kurbo::Vec2,
         _style: impl Into<peniko::StyleRef<'a>>,
@@ -166,7 +166,6 @@ impl PaintScene for NullScenePainter {
         _glyph_transform: Option<kurbo::Affine>,
         _glyphs: impl Iterator<Item = crate::Glyph>,
         _anti_aliasing: AntiAliasing,
-        _baseline_snap: GlyphBaselineSnap,
     ) {
     }
 

@@ -260,14 +260,13 @@ pub trait PaintScene: RenderContext {
     /// `glyph_transform` acts on each sized glyph in y-down space, relative to its own origin,
     /// before placement at its run position. `transform` acts on the positioned run.
     ///
-    /// `baseline_snap` controls whether baselines are snapped to whole device pixels: see
-    /// [`GlyphBaselineSnap`].
+    /// `pixel_snap` controls hinting and baseline snapping: see [`GlyphPixelSnap`].
     #[allow(clippy::too_many_arguments)]
     fn draw_glyphs<'a, 's: 'a>(
         &'s mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -277,7 +276,6 @@ pub trait PaintScene: RenderContext {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph> + Clone,
         anti_aliasing: AntiAliasing,
-        baseline_snap: GlyphBaselineSnap,
     );
 
     /// Draw a box shadow cast by `box_shape`, as specified by CSS `box-shadow`.

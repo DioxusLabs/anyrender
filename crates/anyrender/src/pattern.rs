@@ -8,7 +8,7 @@ use std::sync::{
 use kurbo::{Affine, Rect, Shape, Stroke, StrokeOpts, Vec2};
 use peniko::{BlendMode, Color, Compose, Fill, FontData, Mix, StyleRef};
 
-use crate::{AntiAliasing, Glyph, GlyphBaselineSnap, NormalizedCoord, PaintScene, Scene};
+use crate::{AntiAliasing, Glyph, GlyphPixelSnap, NormalizedCoord, PaintScene, Scene};
 
 static PATTERN_ID_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -236,7 +236,7 @@ pub fn draw_glyphs_pattern_tiles<'a, S: PaintScene>(
     pattern: &Pattern,
     font: &'a FontData,
     font_size: f32,
-    hint: bool,
+    pixel_snap: GlyphPixelSnap,
     normalized_coords: &'a [NormalizedCoord],
     embolden: Vec2,
     style: impl Into<StyleRef<'a>>,
@@ -244,7 +244,6 @@ pub fn draw_glyphs_pattern_tiles<'a, S: PaintScene>(
     transform: Affine,
     glyph_transform: Option<Affine>,
     glyphs: impl Iterator<Item = Glyph> + Clone,
-    baseline_snap: GlyphBaselineSnap,
     cull_rect: Option<Rect>,
 ) {
     draw_glyphs_pattern_tiles_with(
@@ -252,7 +251,7 @@ pub fn draw_glyphs_pattern_tiles<'a, S: PaintScene>(
         pattern,
         font,
         font_size,
-        hint,
+        pixel_snap,
         normalized_coords,
         embolden,
         style,
@@ -260,7 +259,6 @@ pub fn draw_glyphs_pattern_tiles<'a, S: PaintScene>(
         transform,
         glyph_transform,
         glyphs,
-        baseline_snap,
         cull_rect,
         |painter, tile_transform| pattern.scene().replay(painter, tile_transform),
     );
@@ -277,7 +275,7 @@ pub fn draw_glyphs_pattern_tiles_with<'a, S: PaintScene>(
     pattern: &Pattern,
     font: &'a FontData,
     font_size: f32,
-    hint: bool,
+    pixel_snap: GlyphPixelSnap,
     normalized_coords: &'a [NormalizedCoord],
     embolden: Vec2,
     style: impl Into<StyleRef<'a>>,
@@ -285,7 +283,6 @@ pub fn draw_glyphs_pattern_tiles_with<'a, S: PaintScene>(
     transform: Affine,
     glyph_transform: Option<Affine>,
     glyphs: impl Iterator<Item = Glyph> + Clone,
-    baseline_snap: GlyphBaselineSnap,
     cull_rect: Option<Rect>,
     draw_tile: impl FnMut(&mut S, Affine),
 ) {
@@ -312,7 +309,7 @@ pub fn draw_glyphs_pattern_tiles_with<'a, S: PaintScene>(
     painter.draw_glyphs(
         font,
         font_size,
-        hint,
+        pixel_snap,
         normalized_coords,
         embolden,
         style,
@@ -322,7 +319,6 @@ pub fn draw_glyphs_pattern_tiles_with<'a, S: PaintScene>(
         glyph_transform,
         glyphs,
         AntiAliasing::Enabled,
-        baseline_snap,
     );
     painter.push_layer(
         Fill::NonZero,

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `GlyphBaselineSnap::Disabled` turns off Skia's baseline snapping for a run.
+- `GlyphPixelSnap::None` turns off Skia's baseline snapping, as well as hinting, for a run.
 - `SkiaScenePainter::with_base_color` sets the color `reset` clears to.
 
 ### Fixed

@@ -5,7 +5,7 @@ use std::io::BufWriter;
 use std::path::Path;
 
 use anyrender::recording::Scene;
-use anyrender::{AntiAliasing, Glyph, GlyphBaselineSnap, PaintScene, render_to_buffer};
+use anyrender::{AntiAliasing, Glyph, GlyphPixelSnap, PaintScene, render_to_buffer};
 use anyrender_serialize::{SceneArchive, SerializeConfig};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use image::{ImageBuffer, RgbaImage};
@@ -276,7 +276,7 @@ fn render_layout(
                 scene.draw_glyphs(
                     &font_data,
                     font_size,
-                    false,
+                    GlyphPixelSnap::Baseline,
                     normalized_coords,
                     Vec2 { x: 0.0, y: 0.0 },
                     Fill::NonZero,
@@ -286,7 +286,6 @@ fn render_layout(
                     None,
                     glyphs.into_iter(),
                     AntiAliasing::Enabled,
-                    GlyphBaselineSnap::Enabled,
                 );
             }
         }

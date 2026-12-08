@@ -11,7 +11,7 @@ Versions through 0.11.0 were published as `anyrender_vello_hybrid`.
 
 ### Added
 
-- `GlyphBaselineSnap::Disabled` turns off vertical baseline snapping, hinting and glyph caching for a run, so its baseline follows fractional transforms.
+- `GlyphPixelSnap::None` turns off vertical baseline snapping, hinting and glyph caching for a run, so its baseline follows fractional transforms.
 
 ### Changed
 
