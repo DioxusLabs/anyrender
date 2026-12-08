@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use anyrender::filters::{
     EdgeMode, Filter, FilterColorSpace, FilterEffect, FilterId, FilterImage, FilterInput,
-    FilterInputs,
+    FilterInputs, FilterSource,
     blur::GaussianBlurFilter,
     color_transformation::ColorMatrix,
     composite::CompositeOperator,
@@ -185,6 +185,30 @@ fn primitives_are_clipped_to_their_own_filter_region() {
 }
 
 #[test]
+fn results_are_clipped_before_entering_a_smaller_filter_region() {
+    let mut filter = Filter::new(FULL);
+    let flood = green_flood(&mut filter, FULL);
+    filter.set_region(Rect::new(0.0, 0.0, 8.0, SIZE as f64));
+    filter.add(
+        FilterEffect::Offset(Vec2::new(-4.0, 0.0)),
+        FilterInputs::single(FilterInput::Result(flood)),
+    );
+    let buffer = render_filter(filter);
+    assert_close(pixel(&buffer, 2, 8), [0, 255, 0, 255]);
+    assert_close(pixel(&buffer, 6, 8), [0, 0, 0, 0]);
+}
+
+#[test]
+fn unsupported_sources_are_transparent() {
+    let mut filter = Filter::new(FULL);
+    filter.add(
+        FilterEffect::Offset(Vec2::ZERO),
+        FilterInputs::single(FilterInput::Source(FilterSource::BackgroundImage)),
+    );
+    assert_close(pixel(&render_filter(filter), 8, 8), [0, 0, 0, 0]);
+}
+
+#[test]
 fn tile_repeats_its_input_subregion() {
     let mut filter = Filter::new(FULL);
     let flood = green_flood(&mut filter, Rect::new(0.0, 0.0, 4.0, 4.0));
@@ -233,18 +257,19 @@ fn image_renders_its_scene() {
         Affine::IDENTITY,
         Color::from_rgb8(0, 255, 0),
         None,
-        &Rect::new(0.0, 0.0, 8.0, 8.0),
+        &Rect::new(4.0, 2.0, 10.0, 8.0),
         AntiAliasing::Enabled,
     );
     let mut filter = Filter::new(FULL);
-    filter.add_with_color_space(
+    filter.add_with_subregion(
         FilterEffect::Image(FilterImage { scene: content }),
         FilterInputs::NONE,
         FilterColorSpace::LinearRgb,
+        Some(Rect::new(4.0, 2.0, 10.0, 8.0)),
     );
     let buffer = render_filter(filter);
-    assert_close(pixel(&buffer, 2, 2), [0, 255, 0, 255]);
-    assert_close(pixel(&buffer, 12, 12), [0, 0, 0, 0]);
+    assert_close(pixel(&buffer, 5, 3), [0, 255, 0, 255]);
+    assert_close(pixel(&buffer, 3, 3), [0, 0, 0, 0]);
 }
 
 fn turbulence(seed: f32) -> Vec<u8> {

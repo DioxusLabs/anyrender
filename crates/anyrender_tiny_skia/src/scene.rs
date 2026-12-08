@@ -598,7 +598,7 @@ impl PaintScene for TinySkiaScenePainter {
                 if let Some((filter, transform)) = filter {
                     let local = Affine::translate((-layer.rect.x() as f64, -layer.rect.y() as f64))
                         * *transform;
-                    filter::apply(filter, local, layer.region, &mut layer.pixmap);
+                    filter::apply(filter, local, &mut layer.pixmap);
                 }
                 let paint = PixmapPaint {
                     opacity: alpha.clamp(0.0, 1.0),
@@ -866,8 +866,7 @@ impl PaintScene for TinySkiaScenePainter {
             skia_transform(to_low_res),
             None,
         );
-        let full = IntRect::from_xywh(0, 0, w, h).unwrap();
-        filter::blur(&mut low_res, full, std_x / scale, std_y / scale);
+        filter::blur(&mut low_res, std_x / scale, std_y / scale);
 
         // Only the visible part of the blurred shadow is drawn.
         let mut shadow = self.take_pixmap(visible.width(), visible.height());
