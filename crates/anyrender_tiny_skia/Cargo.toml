@@ -1,7 +1,7 @@
 [package]
 name = "anyrender_tiny_skia"
 description = "tiny-skia backend for anyrender"
-version = "0.1.1"
+version = "0.2.0"
 documentation = "https://docs.rs/anyrender_tiny_skia"
 repository.workspace = true
 license.workspace = true

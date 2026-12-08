@@ -5,11 +5,13 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [0.10.0] - 2026-12-08
 
-### Added
+### Changed
 
-- Glyph runs store their `GlyphPixelSnap` in place of `hint`, in archive format version 4. Archives from older versions still load, with `hint` read as `Hinted` or `Baseline`.
+- Glyph runs store their `GlyphPixelSnap` in place of `hint`, in archive format version 4. Archives from older versions still load, with `hint` read as `Hinted` or `Baseline` ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Updated to AnyRender 0.16 (breaking) ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `read-fonts` to 0.47 and `skera` to 0.10 ([#265](https://github.com/DioxusLabs/anyrender/pull/265)).
 
 ## [0.9.0] - 2026-11-16
 

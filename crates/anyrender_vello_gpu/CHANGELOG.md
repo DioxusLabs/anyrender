@@ -7,15 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Versions through 0.11.0 were published as `anyrender_vello_hybrid`.
 
-## Unreleased
+## [0.13.0] - 2026-12-08
 
 ### Added
 
-- `GlyphPixelSnap::None` turns off vertical baseline snapping, hinting and glyph caching for a run, so its baseline follows fractional transforms.
+- `GlyphPixelSnap::None` turns off vertical baseline snapping, hinting and glyph caching for a run, so its baseline follows fractional transforms ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
 
 ### Changed
 
-- Off Apple platforms, text baselines are rounded to the nearest whole device pixel when the transform has no rotation or skew, as Skia does. They were not snapped vertically before.
+- Off Apple platforms, text baselines are rounded to the nearest whole device pixel when the transform has no rotation or skew, as Skia does. They were not snapped vertically before ([#227](https://github.com/DioxusLabs/anyrender/pull/227)).
+- Updated to AnyRender 0.16 (breaking) ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `vello_gpu` and `vello_common` to 0.5 and `glifo` to 0.6 ([#264](https://github.com/DioxusLabs/anyrender/pull/264)).
 
 ## [0.12.1] - 2026-11-24
 

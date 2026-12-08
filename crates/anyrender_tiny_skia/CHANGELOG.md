@@ -5,6 +5,14 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-08
+
+### Changed
+
+- Filters are applied with [filtra](https://crates.io/crates/filtra) instead of the crate's own filter kernels, and filter layers are sized like resvg's: origin floored, size rounded up ([#276](https://github.com/DioxusLabs/anyrender/pull/276)).
+- Updated to AnyRender 0.16 (breaking) ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `skrifa` to 0.50 ([#265](https://github.com/DioxusLabs/anyrender/pull/265)).
+
 ## [0.1.1] - 2026-11-24
 
 ### Fixed
