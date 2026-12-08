@@ -643,6 +643,11 @@ impl PaintScene for SkiaScenePainter<'_> {
         shape: &impl kurbo::Shape,
         anti_aliasing: AntiAliasing,
     ) {
+        // Skia draws a hairline for a zero-width stroke.
+        if style.width <= 0.0 {
+            return;
+        }
+
         let brush: anyrender::PaintRef<'a> = brush.into();
         self.record_pattern(&brush);
         self.set_matrix(transform);
@@ -692,6 +697,12 @@ impl PaintScene for SkiaScenePainter<'_> {
     ) {
         self.set_matrix(transform);
         if glyph_transform.is_some_and(|g| !g.is_finite() || g.determinant() == 0.0) {
+            return;
+        }
+
+        let style = style.into();
+        // Skia draws a hairline for a zero-width stroke.
+        if matches!(style, peniko::StyleRef::Stroke(stroke) if stroke.width <= 0.0) {
             return;
         }
 
@@ -862,6 +873,10 @@ fn lerp_f32(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn convert_filter(filter: &Filter) -> Option<ImageFilter> {
+    if filter.nodes().is_empty() {
+        return None;
+    }
+
     // Convert each node once, in order, so that inputs are looked up rather than reconverted.
     let mut results: Vec<(Option<ImageFilter>, FilterColorSpace)> =
         Vec::with_capacity(filter.nodes().len());
