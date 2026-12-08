@@ -1,6 +1,6 @@
 //! SVG patterns repeat their tile across the painted shape.
 
-use anyrender::{AntiAliasing, ImageRenderer, render_to_buffer};
+use anyrender::{AntiAliasing, GlyphBaselineSnap, ImageRenderer, render_to_buffer};
 use anyrender_skia::SkiaImageRenderer;
 use anyrender_tiny_skia::TinySkiaImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
@@ -240,6 +240,7 @@ fn check_glyphs<R: ImageRenderer>(
                 None,
                 glyphs(),
                 AntiAliasing::Enabled,
+                GlyphBaselineSnap::Enabled,
             )
         },
         SIZE,
@@ -293,6 +294,7 @@ fn draw_patterned_glyphs<S: anyrender::PaintScene>(
             y: 0.0,
         }),
         AntiAliasing::Enabled,
+        GlyphBaselineSnap::Enabled,
     );
 }
 
@@ -338,6 +340,7 @@ fn pattern_glyphs_fallback_tiles() {
                 x: i as f32 * 25.0,
                 y: 0.0,
             }),
+            GlyphBaselineSnap::Enabled,
             None,
         )
     });
@@ -591,6 +594,7 @@ fn draw_skewed_glyphs<S: anyrender::PaintScene>(
             y: 0.0,
         }),
         AntiAliasing::Enabled,
+        GlyphBaselineSnap::Enabled,
     );
 }
 
@@ -635,6 +639,7 @@ fn pattern_glyph_transform_fallback() {
                 x: i as f32 * 40.0,
                 y: 0.0,
             }),
+            GlyphBaselineSnap::Enabled,
             None,
         )
     });

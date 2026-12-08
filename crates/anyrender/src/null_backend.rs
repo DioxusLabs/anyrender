@@ -1,7 +1,8 @@
 //! A dummy implementation of the AnyRender traits while simply ignores all commands
 
 use crate::{
-    AntiAliasing, Filter, ImageRenderer, PaintScene, RenderContext, WindowHandle, WindowRenderer,
+    AntiAliasing, Filter, GlyphBaselineSnap, ImageRenderer, PaintScene, RenderContext,
+    WindowHandle, WindowRenderer,
 };
 use std::sync::Arc;
 
@@ -165,6 +166,7 @@ impl PaintScene for NullScenePainter {
         _glyph_transform: Option<kurbo::Affine>,
         _glyphs: impl Iterator<Item = crate::Glyph>,
         _anti_aliasing: AntiAliasing,
+        _baseline_snap: GlyphBaselineSnap,
     ) {
     }
 

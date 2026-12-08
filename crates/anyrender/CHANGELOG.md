@@ -5,6 +5,12 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `GlyphBaselineSnap`, passed to `PaintScene::draw_glyphs` and stored in `GlyphRunCommand`. `GlyphBaselineSnap::Disabled` places baselines at fractional device positions so text under an animated vertical transform moves smoothly (breaking: `draw_glyphs` takes a new trailing argument; pass `GlyphBaselineSnap::Enabled` for the previous behaviour).
+
 ## [0.15.1] - 2026-11-24
 
 ### Changed

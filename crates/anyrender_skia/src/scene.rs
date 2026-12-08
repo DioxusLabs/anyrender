@@ -9,7 +9,7 @@ use anyrender::filters::turbulence::TurbulenceType;
 use anyrender::filters::{
     EdgeMode, Filter, FilterColorSpace, FilterEffect, FilterId, FilterInput, FilterSource,
 };
-use anyrender::{AntiAliasing, PaintScene, RenderContext};
+use anyrender::{AntiAliasing, GlyphBaselineSnap, PaintScene, RenderContext};
 use peniko::color::{AlphaColor, LinearSrgb, Srgb};
 use skia_safe::{
     BlendMode as SkBlendMode, BlurStyle, Canvas, ClipOp, Color, ColorFilter, ColorSpace, Data,
@@ -708,6 +708,7 @@ impl PaintScene for SkiaScenePainter<'_> {
         glyph_transform: Option<kurbo::Affine>,
         glyphs: impl Iterator<Item = anyrender::Glyph>,
         anti_aliasing: AntiAliasing,
+        baseline_snap: GlyphBaselineSnap,
     ) {
         self.set_matrix(transform);
         if glyph_transform.is_some_and(|g| !g.is_finite() || g.determinant() == 0.0) {
@@ -742,6 +743,7 @@ impl PaintScene for SkiaScenePainter<'_> {
         if !anti_aliasing.is_enabled() {
             font.set_edging(skia_safe::font::Edging::Alias);
         }
+        font.set_baseline_snap(baseline_snap.is_enabled());
 
         let mut offset = kurbo::Vec2::ZERO;
         if let Some(glyph_transform) = glyph_transform {

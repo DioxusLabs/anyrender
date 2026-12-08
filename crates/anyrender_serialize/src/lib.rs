@@ -281,6 +281,7 @@ impl ResourceCollector {
                     glyph_transform: glyph_run.glyph_transform,
                     glyphs: glyph_run.glyphs.clone(),
                     anti_aliasing: glyph_run.anti_aliasing,
+                    baseline_snap: glyph_run.baseline_snap,
                 })
             }
             RenderCommand::BoxShadow(shadow) => {
@@ -411,6 +412,7 @@ impl ResourceReconstructor {
                     glyph_transform: glyph_run.glyph_transform,
                     glyphs: glyph_run.glyphs.clone(),
                     anti_aliasing: glyph_run.anti_aliasing,
+                    baseline_snap: glyph_run.baseline_snap,
                 })
             }
             SerializableRenderCommand::BoxShadow(shadow) => {

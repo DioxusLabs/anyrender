@@ -8,7 +8,7 @@ use std::sync::{
 use kurbo::{Affine, Rect, Shape, Stroke, StrokeOpts, Vec2};
 use peniko::{BlendMode, Color, Compose, Fill, FontData, Mix, StyleRef};
 
-use crate::{AntiAliasing, Glyph, NormalizedCoord, PaintScene, Scene};
+use crate::{AntiAliasing, Glyph, GlyphBaselineSnap, NormalizedCoord, PaintScene, Scene};
 
 static PATTERN_ID_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -244,6 +244,7 @@ pub fn draw_glyphs_pattern_tiles<'a, S: PaintScene>(
     transform: Affine,
     glyph_transform: Option<Affine>,
     glyphs: impl Iterator<Item = Glyph> + Clone,
+    baseline_snap: GlyphBaselineSnap,
     cull_rect: Option<Rect>,
 ) {
     draw_glyphs_pattern_tiles_with(
@@ -259,6 +260,7 @@ pub fn draw_glyphs_pattern_tiles<'a, S: PaintScene>(
         transform,
         glyph_transform,
         glyphs,
+        baseline_snap,
         cull_rect,
         |painter, tile_transform| pattern.scene().replay(painter, tile_transform),
     );
@@ -283,6 +285,7 @@ pub fn draw_glyphs_pattern_tiles_with<'a, S: PaintScene>(
     transform: Affine,
     glyph_transform: Option<Affine>,
     glyphs: impl Iterator<Item = Glyph> + Clone,
+    baseline_snap: GlyphBaselineSnap,
     cull_rect: Option<Rect>,
     draw_tile: impl FnMut(&mut S, Affine),
 ) {
@@ -319,6 +322,7 @@ pub fn draw_glyphs_pattern_tiles_with<'a, S: PaintScene>(
         glyph_transform,
         glyphs,
         AntiAliasing::Enabled,
+        baseline_snap,
     );
     painter.push_layer(
         Fill::NonZero,

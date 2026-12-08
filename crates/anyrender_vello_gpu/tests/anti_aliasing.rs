@@ -1,6 +1,6 @@
 #![cfg(not(target_arch = "wasm32"))]
 
-use anyrender::{AntiAliasing, PaintScene};
+use anyrender::{AntiAliasing, GlyphBaselineSnap, PaintScene};
 use anyrender_vello_gpu::{ExternalTextures, ImageCache, ImageManager, VelloGpuScenePainter};
 use kurbo::{Affine, Circle, Stroke, Vec2};
 use peniko::{Blob, Color, Fill, FontData};
@@ -126,6 +126,7 @@ fn disabled_anti_aliasing_has_binary_coverage() {
                     }]
                     .into_iter(),
                     aa,
+                    GlyphBaselineSnap::Enabled,
                 ),
             }
             drop(painter);

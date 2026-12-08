@@ -44,6 +44,28 @@ impl AntiAliasing {
     }
 }
 
+/// Whether glyph baselines are snapped to whole device pixels.
+///
+/// Snapping keeps static text crisp. Disabling it lets text under an animated vertical transform
+/// move smoothly along with other content instead of jumping a whole pixel at a time. Backends
+/// that don't snap baselines ignore it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum GlyphBaselineSnap {
+    /// Baselines are snapped to whole device pixels where the backend does so.
+    #[default]
+    Enabled,
+    /// Baselines are placed at their exact, possibly fractional, positions.
+    Disabled,
+}
+
+impl GlyphBaselineSnap {
+    /// Returns `true` if baselines are snapped to whole device pixels.
+    pub fn is_enabled(&self) -> bool {
+        *self == Self::Enabled
+    }
+}
+
 /// A positioned glyph.
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anyrender::{AntiAliasing, Glyph, PaintRef, PaintScene, render_to_buffer};
+use anyrender::{AntiAliasing, Glyph, GlyphBaselineSnap, PaintRef, PaintScene, render_to_buffer};
 use anyrender_skia::SkiaImageRenderer;
 use kurbo::Affine;
 use peniko::{Blob, Color, Fill, FontData, Gradient};
@@ -49,6 +49,7 @@ fn glyph_transform_is_y_down_and_applied_before_placement() {
                         glyph_transform,
                         glyphs.iter().copied(),
                         AntiAliasing::Disabled,
+                        GlyphBaselineSnap::Enabled,
                     );
                 };
                 if apply_per_glyph {

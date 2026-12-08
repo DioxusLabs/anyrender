@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::filters::FilterImage;
 use crate::{
-    AntiAliasing, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect, NormalizedCoord,
-    Paint, PaintRef, PaintScene, RenderContext,
+    AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphBaselineSnap, MaskMode, NonUniformRoundedRect,
+    NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
 };
 use kurbo::{Affine, BezPath, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, Style, StyleRef};
@@ -165,6 +165,12 @@ pub struct GlyphRunCommand<Font = FontData, Brush = Paint> {
         serde(default, skip_serializing_if = "AntiAliasing::is_enabled")
     )]
     pub anti_aliasing: AntiAliasing,
+    /// Whether baselines are snapped to whole device pixels.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "GlyphBaselineSnap::is_enabled")
+    )]
+    pub baseline_snap: GlyphBaselineSnap,
 }
 
 /// Draw a box shadow cast by a box
@@ -274,6 +280,7 @@ impl Scene {
                     cmd.glyph_transform,
                     cmd.glyphs.iter().copied(),
                     cmd.anti_aliasing,
+                    cmd.baseline_snap,
                 ),
                 RenderCommand::BoxShadow(cmd) => painter.draw_box_shadow(
                     transform * cmd.transform,
@@ -408,6 +415,7 @@ impl PaintScene for Scene {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph>,
         anti_aliasing: AntiAliasing,
+        baseline_snap: GlyphBaselineSnap,
     ) {
         let brush = self.convert_paint(paint_ref.into());
         let glyph_run = GlyphRunCommand {
@@ -423,6 +431,7 @@ impl PaintScene for Scene {
             glyph_transform,
             glyphs: glyphs.into_iter().collect(),
             anti_aliasing,
+            baseline_snap,
         };
         self.commands.push(RenderCommand::GlyphRun(glyph_run));
     }

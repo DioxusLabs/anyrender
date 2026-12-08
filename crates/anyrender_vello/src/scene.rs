@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use anyrender::{
-    AntiAliasing, Filter, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
-    ResourceId,
+    AntiAliasing, Filter, GlyphBaselineSnap, MaskMode, NormalizedCoord, Paint, PaintRef,
+    PaintScene, RenderContext, ResourceId,
 };
 use kurbo::{Affine, Rect, Shape, Stroke};
 use peniko::{
@@ -242,6 +242,7 @@ impl PaintScene for VelloScenePainter<'_, '_> {
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = anyrender::Glyph> + Clone,
         _anti_aliasing: AntiAliasing,
+        baseline_snap: GlyphBaselineSnap,
     ) {
         let paint: anyrender::PaintRef<'a> = paint.into();
         if let anyrender::Paint::Pattern(pattern) = paint {
@@ -260,6 +261,7 @@ impl PaintScene for VelloScenePainter<'_, '_> {
                 transform,
                 glyph_transform,
                 glyphs,
+                baseline_snap,
                 cull_rect,
                 |painter, tile_transform| painter.inner.append(&tile_scene, Some(tile_transform)),
             );

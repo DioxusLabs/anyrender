@@ -5,7 +5,7 @@ use std::io::BufWriter;
 use std::path::Path;
 
 use anyrender::recording::Scene;
-use anyrender::{AntiAliasing, Glyph, PaintScene, render_to_buffer};
+use anyrender::{AntiAliasing, Glyph, GlyphBaselineSnap, PaintScene, render_to_buffer};
 use anyrender_serialize::{SceneArchive, SerializeConfig};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use image::{ImageBuffer, RgbaImage};
@@ -286,6 +286,7 @@ fn render_layout(
                     None,
                     glyphs.into_iter(),
                     AntiAliasing::Enabled,
+                    GlyphBaselineSnap::Enabled,
                 );
             }
         }

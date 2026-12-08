@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use anyrender::filters::{FilterEffect, FilterImage, FilterInputs};
 use anyrender::recording::{RenderCommand, Scene};
-use anyrender::{AntiAliasing, Filter, Glyph, Paint, PaintScene};
+use anyrender::{AntiAliasing, Filter, Glyph, GlyphBaselineSnap, Paint, PaintScene};
 use anyrender_serialize::{
     ArchiveError, ResourceManifest, SceneArchive, SerializableRenderCommand, SerializeConfig,
 };
@@ -104,6 +104,52 @@ fn anti_aliasing_roundtrips_and_defaults_to_enabled() {
     let value = serde_json::to_value(&archive.commands[0]).unwrap();
     let fields = value.as_object().unwrap().values().next().unwrap();
     assert!(fields.get("anti_aliasing").is_none());
+}
+
+#[test]
+fn baseline_snap_roundtrips_and_defaults_to_enabled() {
+    let font = roboto_font();
+    let mut scene = Scene::new();
+    for baseline_snap in [GlyphBaselineSnap::Enabled, GlyphBaselineSnap::Disabled] {
+        scene.draw_glyphs(
+            &font,
+            12.0,
+            false,
+            &[],
+            Vec2::ZERO,
+            Fill::NonZero,
+            Color::BLACK,
+            1.0,
+            Affine::IDENTITY,
+            None,
+            [Glyph {
+                id: 1,
+                x: 0.0,
+                y: 0.0,
+            }]
+            .into_iter(),
+            AntiAliasing::Enabled,
+            baseline_snap,
+        );
+    }
+    let archive = SceneArchive::from_scene(&scene, &default_config()).unwrap();
+    let restored = archive.to_scene().unwrap();
+    let flags: Vec<GlyphBaselineSnap> = restored
+        .commands
+        .iter()
+        .map(|command| match command {
+            RenderCommand::GlyphRun(glyph_run) => glyph_run.baseline_snap,
+            _ => unreachable!(),
+        })
+        .collect();
+    assert_eq!(
+        flags,
+        [GlyphBaselineSnap::Enabled, GlyphBaselineSnap::Disabled]
+    );
+
+    let value = serde_json::to_value(&archive.commands[0]).unwrap();
+    let fields = value.as_object().unwrap().values().next().unwrap();
+    assert!(fields.get("baseline_snap").is_none());
 }
 
 /// Tests that all non-image and non-font command types survive a roundtrip.
@@ -414,6 +460,7 @@ fn test_font_deduplication() {
             }]
             .into_iter(),
             AntiAliasing::Enabled,
+            GlyphBaselineSnap::Enabled,
         );
     }
 
@@ -662,6 +709,7 @@ fn build_glyph_scene(font: &FontData) -> Scene {
         None,
         glyphs.into_iter(),
         AntiAliasing::Enabled,
+        GlyphBaselineSnap::Enabled,
     );
     scene
 }
