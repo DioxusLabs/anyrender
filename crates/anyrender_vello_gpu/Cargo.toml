@@ -8,6 +8,7 @@ license.workspace = true
 edition.workspace = true
 
 [features]
+default = ["wgpu_default"]
 log_frame_times = ["debug_timer/enable"]
 webgl = [
   "vello_gpu/webgl",
@@ -15,6 +16,7 @@ webgl = [
   "dep:wasm-bindgen",
   "dep:raw-window-handle",
 ]
+wgpu_default = ["wgpu/default", "vello_gpu/wgpu_default" "wgpu_context/wgpu_default"]
 
 [dependencies]
 anyrender = { workspace = true }
@@ -26,7 +28,7 @@ vello_common = { workspace = true }
 glifo = { workspace = true }
 wgpu = { workspace = true }
 rustc-hash = { workspace = true }
-wgpu_context = { workspace = true }
+wgpu_context = { workspace = true, default-features = false }
 futures-channel = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
