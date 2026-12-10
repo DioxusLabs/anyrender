@@ -59,7 +59,7 @@ linebender_resource_handle = "0.1"
 peniko = "0.6"
 kurbo = "0.13.1"
 color = "0.3"
-glifo = { version = "0.6", features = ["png"] }
+glifo = { version = "0.6" }
 vello = { version = "0.12.1", features = ["wgpu"] }
 vello_cpu = { version = "0.5", default-features = false, features = [
   "std",
