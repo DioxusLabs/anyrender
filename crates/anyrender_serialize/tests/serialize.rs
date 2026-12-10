@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use anyrender::filters::{FilterEffect, FilterImage, FilterInputs};
 use anyrender::recording::{RenderCommand, Scene};
-use anyrender::{AntiAliasing, Filter, Glyph, Paint, PaintScene};
+use anyrender::{AntiAliasing, Filter, Glyph, GlyphPixelSnap, Paint, PaintScene};
 use anyrender_serialize::{
     ArchiveError, ResourceManifest, SceneArchive, SerializableRenderCommand, SerializeConfig,
 };
@@ -104,6 +104,66 @@ fn anti_aliasing_roundtrips_and_defaults_to_enabled() {
     let value = serde_json::to_value(&archive.commands[0]).unwrap();
     let fields = value.as_object().unwrap().values().next().unwrap();
     assert!(fields.get("anti_aliasing").is_none());
+}
+
+#[test]
+fn pixel_snap_roundtrips_and_reads_legacy_hint() {
+    let font = roboto_font();
+    let mut scene = Scene::new();
+    let modes = [
+        GlyphPixelSnap::Hinted,
+        GlyphPixelSnap::Baseline,
+        GlyphPixelSnap::None,
+    ];
+    for pixel_snap in modes {
+        scene.draw_glyphs(
+            &font,
+            12.0,
+            pixel_snap,
+            &[],
+            Vec2::ZERO,
+            Fill::NonZero,
+            Color::BLACK,
+            1.0,
+            Affine::IDENTITY,
+            None,
+            [Glyph {
+                id: 1,
+                x: 0.0,
+                y: 0.0,
+            }]
+            .into_iter(),
+            AntiAliasing::Enabled,
+        );
+    }
+    let archive = SceneArchive::from_scene(&scene, &default_config()).unwrap();
+    let restored = archive.to_scene().unwrap();
+    let pixel_snap = |command: &RenderCommand| match command {
+        RenderCommand::GlyphRun(glyph_run) => glyph_run.pixel_snap,
+        _ => unreachable!(),
+    };
+    let restored_modes: Vec<_> = restored.commands.iter().map(pixel_snap).collect();
+    assert_eq!(restored_modes, modes);
+
+    // Archives written before `GlyphPixelSnap` store a `hint` flag instead.
+    for (hint, expected) in [
+        (true, GlyphPixelSnap::Hinted),
+        (false, GlyphPixelSnap::Baseline),
+    ] {
+        let mut value = serde_json::to_value(&archive.commands[0]).unwrap();
+        let fields = value.as_object_mut().unwrap().values_mut().next().unwrap();
+        let fields = fields.as_object_mut().unwrap();
+        fields.remove("pixel_snap").unwrap();
+        fields.insert("hint".into(), hint.into());
+        let command = serde_json::from_value(value).unwrap();
+        let restored = SceneArchive {
+            commands: vec![command],
+            ..archive.clone()
+        }
+        .to_scene()
+        .unwrap();
+        assert_eq!(pixel_snap(&restored.commands[0]), expected);
+    }
 }
 
 /// Tests that all non-image and non-font command types survive a roundtrip.
@@ -399,7 +459,7 @@ fn test_font_deduplication() {
         scene.draw_glyphs(
             &font,
             12.0,
-            false,
+            GlyphPixelSnap::Baseline,
             &[],
             Vec2 { x: 0.0, y: 0.0 },
             Fill::NonZero,
@@ -424,7 +484,7 @@ fn test_font_deduplication() {
 
 #[test]
 fn test_resource_manifest_version() {
-    assert_eq!(ResourceManifest::CURRENT_VERSION, 3);
+    assert_eq!(ResourceManifest::CURRENT_VERSION, 4);
 }
 
 #[test]
@@ -449,7 +509,7 @@ fn test_archive_contains_expected_files() {
         .read_to_string(&mut resources_json)
         .unwrap();
     let manifest: ResourceManifest = serde_json::from_str(&resources_json).unwrap();
-    assert_eq!(manifest.version, 3);
+    assert_eq!(manifest.version, ResourceManifest::CURRENT_VERSION);
     assert!(manifest.images.is_empty());
     assert!(manifest.fonts.is_empty());
 
@@ -652,7 +712,7 @@ fn build_glyph_scene(font: &FontData) -> Scene {
     scene.draw_glyphs(
         font,
         16.0,
-        false,
+        GlyphPixelSnap::Baseline,
         &[],
         Vec2 { x: 0.0, y: 0.0 },
         Fill::NonZero,
@@ -672,7 +732,7 @@ fn assert_glyph_run_preserved(restored: &Scene) {
     match &restored.commands[0] {
         RenderCommand::GlyphRun(glyph_run) => {
             assert_eq!(glyph_run.font_size, 16.0);
-            assert!(!glyph_run.hint);
+            assert_eq!(glyph_run.pixel_snap, GlyphPixelSnap::Baseline);
             assert_eq!(glyph_run.brush_alpha, 1.0);
             assert_eq!(glyph_run.transform, Affine::translate((10.0, 50.0)));
             assert_eq!(glyph_run.glyph_transform, None);

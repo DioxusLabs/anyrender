@@ -1,6 +1,6 @@
 //! SVG patterns repeat their tile across the painted shape.
 
-use anyrender::{AntiAliasing, ImageRenderer, render_to_buffer};
+use anyrender::{AntiAliasing, GlyphPixelSnap, ImageRenderer, render_to_buffer};
 use anyrender_skia::SkiaImageRenderer;
 use anyrender_tiny_skia::TinySkiaImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
@@ -9,7 +9,8 @@ use kurbo::Affine;
 const SIZE: u32 = 100;
 
 fn render<R: ImageRenderer>(svg: &str) -> Vec<u8> {
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     render_to_buffer::<R, _>(
         |scene| anyrender_svg::render_svg_tree(scene, &tree, Affine::IDENTITY),
         SIZE,
@@ -229,7 +230,7 @@ fn check_glyphs<R: ImageRenderer>(
             scene.draw_glyphs(
                 &font,
                 40.0,
-                true,
+                GlyphPixelSnap::Hinted,
                 &[],
                 Default::default(),
                 Fill::NonZero,
@@ -278,7 +279,7 @@ fn draw_patterned_glyphs<S: anyrender::PaintScene>(
     scene.draw_glyphs(
         font,
         40.0,
-        true,
+        GlyphPixelSnap::Hinted,
         &[],
         Default::default(),
         peniko::Fill::NonZero,
@@ -325,7 +326,7 @@ fn pattern_glyphs_fallback_tiles() {
             pattern,
             font,
             40.0,
-            true,
+            GlyphPixelSnap::Hinted,
             &[],
             Default::default(),
             peniko::Fill::NonZero,
@@ -576,7 +577,7 @@ fn draw_skewed_glyphs<S: anyrender::PaintScene>(
     scene.draw_glyphs(
         font,
         60.0,
-        false,
+        GlyphPixelSnap::Baseline,
         &[],
         Default::default(),
         peniko::Fill::NonZero,
@@ -622,7 +623,7 @@ fn pattern_glyph_transform_fallback() {
             pattern,
             font,
             60.0,
-            false,
+            GlyphPixelSnap::Baseline,
             &[],
             Default::default(),
             peniko::Fill::NonZero,
@@ -652,7 +653,8 @@ fn svg_pattern_is_shared() {
         <rect x="50" width="40" height="40" fill="url(#p)"/>
         <rect y="50" width="40" height="40" fill="none" stroke="url(#p)"/>
     </svg>"#;
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     let mut scene = Scene::new();
     anyrender_svg::render_svg_tree(&mut scene, &tree, Affine::IDENTITY);
     let ids: Vec<_> = scene

@@ -255,13 +255,18 @@ pub trait PaintScene: RenderContext {
         anti_aliasing: AntiAliasing,
     );
 
-    /// Draws a run of glyphs
+    /// Draws a run of glyphs.
+    ///
+    /// `glyph_transform` acts on each sized glyph in y-down space, relative to its own origin,
+    /// before placement at its run position. `transform` acts on the positioned run.
+    ///
+    /// `pixel_snap` controls hinting and baseline snapping: see [`GlyphPixelSnap`].
     #[allow(clippy::too_many_arguments)]
     fn draw_glyphs<'a, 's: 'a>(
         &'s mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,

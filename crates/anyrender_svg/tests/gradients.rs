@@ -7,7 +7,8 @@ use kurbo::Affine;
 const SIZE: u32 = 100;
 
 fn render(svg: &str) -> Vec<u8> {
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     render_to_buffer::<VelloCpuImageRenderer, _>(
         |scene| anyrender_svg::render_svg_tree(scene, &tree, Affine::IDENTITY),
         SIZE,

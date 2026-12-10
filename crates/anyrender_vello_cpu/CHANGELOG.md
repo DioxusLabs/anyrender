@@ -5,6 +5,19 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0] - 2026-12-08
+
+### Added
+
+- `GlyphPixelSnap::None` turns off vertical baseline snapping, hinting and glyph caching for a run, so its baseline follows fractional transforms ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+
+### Changed
+
+- Off Apple platforms, text baselines are rounded to the nearest whole device pixel when the transform has no rotation or skew, as Skia does. They were not snapped vertically before ([#227](https://github.com/DioxusLabs/anyrender/pull/227)).
+- Updated to AnyRender 0.16 (breaking) ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `vello_cpu` and `vello_common` to 0.5 and `glifo` to 0.6 ([#264](https://github.com/DioxusLabs/anyrender/pull/264)).
+- `VelloCpuImageRenderer::resize` resizes the existing render context with `reset_with` instead of creating a new one ([#274](https://github.com/DioxusLabs/anyrender/pull/274)).
+
 ## [0.19.0] - 2026-11-16
 
 ### Added

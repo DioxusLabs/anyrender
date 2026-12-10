@@ -13,8 +13,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use anyrender::{
-    AntiAliasing, BoxShadowGeometry, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect,
-    NormalizedCoord, Paint as AnyPaint, PaintRef, PaintScene, RenderContext,
+    AntiAliasing, BoxShadowGeometry, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode,
+    NonUniformRoundedRect, NormalizedCoord, Paint as AnyPaint, PaintRef, PaintScene, RenderContext,
 };
 use kurbo::{Affine, PathEl, Point, Shape, Stroke, Vec2};
 use peniko::{
@@ -269,6 +269,13 @@ impl TinySkiaScenePainter {
         } else {
             parent
         };
+        let bbox = if has_filter && bbox.is_finite() {
+            // Match resvg's filter target: floor the origin, then round up the size.
+            let origin = Point::new(bbox.x0.floor(), bbox.y0.floor());
+            kurbo::Rect::from_origin_size(origin, (bbox.width().ceil(), bbox.height().ceil()))
+        } else {
+            bbox
+        };
         let clip_rect = round_out_within(bbox, bounds);
         let rect = match clip_rect {
             _ if full_extent => parent,
@@ -277,9 +284,8 @@ impl TinySkiaScenePainter {
         };
         let empty = clip_rect.is_none() && !full_extent;
 
-        // The filter region is a hard clip (Filter Effects 1 §8). Browsers round an axis-aligned
-        // region out to whole pixels rather than anti-aliasing its edges, so `region` alone
-        // expresses it; a rotated or skewed region still needs the mask for its edges.
+        // The filter region is a hard clip (Filter Effects 1 §8). An axis-aligned region uses
+        // whole pixels rather than anti-aliasing its edges; other clips still need a mask.
         let hard_filter_clip = has_filter && is_axis_aligned(transform);
         let needs_mask = !empty
             && !hard_filter_clip
@@ -598,7 +604,7 @@ impl PaintScene for TinySkiaScenePainter {
                 if let Some((filter, transform)) = filter {
                     let local = Affine::translate((-layer.rect.x() as f64, -layer.rect.y() as f64))
                         * *transform;
-                    filter::apply(filter, local, layer.region, &mut layer.pixmap);
+                    filter::apply(filter, local, &mut layer.pixmap);
                 }
                 let paint = PixmapPaint {
                     opacity: alpha.clamp(0.0, 1.0),
@@ -726,7 +732,7 @@ impl PaintScene for TinySkiaScenePainter {
         &'s mut self,
         font: &'a FontData,
         font_size: f32,
-        _hint: bool,
+        _pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         _embolden: Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -866,8 +872,7 @@ impl PaintScene for TinySkiaScenePainter {
             skia_transform(to_low_res),
             None,
         );
-        let full = IntRect::from_xywh(0, 0, w, h).unwrap();
-        filter::blur(&mut low_res, full, std_x / scale, std_y / scale);
+        filter::blur(&mut low_res, std_x / scale, std_y / scale);
 
         // Only the visible part of the blurred shadow is drawn.
         let mut shadow = self.take_pixmap(visible.width(), visible.height());

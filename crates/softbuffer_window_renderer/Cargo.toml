@@ -1,9 +1,8 @@
 [package]
 name = "softbuffer_window_renderer"
 description = "AnyRender WindowRenderer backed by the softbuffer crate"
-version = "0.10.0"
+version = "0.11.0"
 documentation = "https://docs.rs/softbuffer_window_renderer"
-homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 edition.workspace = true

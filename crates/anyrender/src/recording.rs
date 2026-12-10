@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::filters::FilterImage;
 use crate::{
-    AntiAliasing, BoxShadowKind, Filter, Glyph, MaskMode, NonUniformRoundedRect, NormalizedCoord,
-    Paint, PaintRef, PaintScene, RenderContext,
+    AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode, NonUniformRoundedRect,
+    NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
 };
 use kurbo::{Affine, BezPath, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, Style, StyleRef};
@@ -147,14 +147,21 @@ pub struct FillCommand<Brush = Paint> {
 pub struct GlyphRunCommand<Font = FontData, Brush = Paint> {
     pub font_data: Font,
     pub font_size: f32,
-    pub hint: bool,
+    /// Hinting and baseline snapping. Also reads the `hint` flag of older archives.
+    #[cfg_attr(
+        feature = "serde",
+        serde(alias = "hint", deserialize_with = "pixel_snap::deserialize")
+    )]
+    pub pixel_snap: GlyphPixelSnap,
     pub normalized_coords: Vec<NormalizedCoord>,
     #[cfg_attr(feature = "serde", serde(default = "Default::default"))]
     pub embolden: kurbo::Vec2,
     pub style: Style,
     pub brush: Brush,
     pub brush_alpha: f32,
+    /// Transform of the positioned run.
     pub transform: Affine,
+    /// Per-glyph transform in y-down space, applied after sizing and before positioning.
     pub glyph_transform: Option<Affine>,
     pub glyphs: Vec<Glyph>,
     /// Whether the edges are anti-aliased.
@@ -262,7 +269,7 @@ impl Scene {
                 RenderCommand::GlyphRun(cmd) => painter.draw_glyphs(
                     &cmd.font_data,
                     cmd.font_size,
-                    cmd.hint,
+                    cmd.pixel_snap,
                     &cmd.normalized_coords,
                     cmd.embolden,
                     &cmd.style,
@@ -396,7 +403,7 @@ impl PaintScene for Scene {
         &'a mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -411,7 +418,7 @@ impl PaintScene for Scene {
         let glyph_run = GlyphRunCommand {
             font_data: font.clone(),
             font_size,
-            hint,
+            pixel_snap,
             normalized_coords: normalized_coords.to_vec(),
             embolden,
             style: style.into().to_owned(),
@@ -454,6 +461,32 @@ impl PaintScene for Scene {
                 .into_iter()
                 .map(|cmd| cmd.apply_transform(scene_transform)),
         );
+    }
+}
+
+/// Serde helper that also reads the `hint: bool` that `GlyphPixelSnap` replaced.
+#[cfg(feature = "serde")]
+mod pixel_snap {
+    use serde::{Deserialize, Deserializer};
+
+    use crate::GlyphPixelSnap;
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum PixelSnapOrHint {
+        PixelSnap(GlyphPixelSnap),
+        Hint(bool),
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<GlyphPixelSnap, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(match PixelSnapOrHint::deserialize(deserializer)? {
+            PixelSnapOrHint::PixelSnap(pixel_snap) => pixel_snap,
+            PixelSnapOrHint::Hint(true) => GlyphPixelSnap::Hinted,
+            PixelSnapOrHint::Hint(false) => GlyphPixelSnap::Baseline,
+        })
     }
 }
 

@@ -42,7 +42,7 @@ pub fn render_svg_str<S: PaintScene>(
     transform: Affine,
 ) -> Result<(), Error> {
     let opt = usvg::Options::default();
-    let tree = usvg::Tree::from_str(svg, &opt)?;
+    let tree = usvg::Tree::from_str(svg, &opt, &usvg::Resolvers::default())?;
     render_svg_tree(scene, &tree, transform);
     Ok(())
 }
@@ -57,7 +57,7 @@ pub fn render_svg_str_with<S: PaintScene, F: FnMut(&mut S, &usvg::Node)>(
     error_handler: &mut F,
 ) -> Result<(), Error> {
     let opt = usvg::Options::default();
-    let tree = usvg::Tree::from_str(svg, &opt)?;
+    let tree = usvg::Tree::from_str(svg, &opt, &usvg::Resolvers::default())?;
     render_svg_tree_with(scene, &tree, transform, error_handler);
     Ok(())
 }

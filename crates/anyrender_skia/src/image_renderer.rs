@@ -68,6 +68,7 @@ impl ImageRenderer for SkiaImageRenderer {
         draw_fn(&mut SkiaScenePainter {
             inner: surface.canvas(),
             cache: &mut self.scene_cache,
+            base_color: Color::TRANSPARENT,
         });
         timer.record_time("render");
 
@@ -94,6 +95,7 @@ impl ImageRenderer for SkiaImageRenderer {
         draw_fn(&mut SkiaScenePainter {
             inner: surface.canvas(),
             cache: &mut self.scene_cache,
+            base_color: Color::TRANSPARENT,
         });
         timer.record_time("render");
 

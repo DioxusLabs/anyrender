@@ -5,6 +5,35 @@ All notable changes to this crate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-08
+
+### Added
+
+- `GlyphPixelSnap::None` turns off Skia's baseline snapping, as well as hinting, for a run ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- `SkiaScenePainter::with_base_color` sets the color `reset` clears to ([#279](https://github.com/DioxusLabs/anyrender/pull/279)).
+
+### Changed
+
+- Updated to AnyRender 0.16 (breaking) ([#280](https://github.com/DioxusLabs/anyrender/pull/280)).
+- Upgraded `skrifa` to 0.50 ([#265](https://github.com/DioxusLabs/anyrender/pull/265)).
+
+### Fixed
+
+- `PaintScene::reset` clears to the renderer's base color (transparent for `SkiaImageRenderer`, `base_color` for `SkiaWindowRenderer`) instead of always white ([#273](https://github.com/DioxusLabs/anyrender/pull/273)).
+- The `ImageBrush` sampler alpha now multiplies the opacity of filled, stroked and glyph draws ([#268](https://github.com/DioxusLabs/anyrender/pull/268)).
+- Dash patterns with an odd number of entries are repeated once, as in SVG, instead of drawing a solid line ([#270](https://github.com/DioxusLabs/anyrender/pull/270)).
+- Two-point radial gradients with identical circles and pad extend have a hard edge: the first stop inside the radius and the last outside ([#272](https://github.com/DioxusLabs/anyrender/pull/272)).
+- Strokes of width zero or less, including stroked glyphs, draw nothing instead of a hairline ([#271](https://github.com/DioxusLabs/anyrender/pull/271)).
+- `push_layer` with a `Filter` without nodes no longer panics and draws the layer unfiltered ([#269](https://github.com/DioxusLabs/anyrender/pull/269)).
+- Image brushes drawn from the same image data no longer share the first draw's transform, extend mode and quality ([#281](https://github.com/DioxusLabs/anyrender/pull/281)).
+
+## [0.13.1] - 2026-11-24
+
+### Fixed
+
+- Apply `glyph_transform` around each glyph's origin instead of to the whole positioned run, as documented in AnyRender 0.15.1. It previously also moved glyph origins: a 2x scale moved a glyph at x=50 to x=100. Degenerate transforms now draw nothing ([#215](https://github.com/DioxusLabs/anyrender/pull/215)).
+- `ConvolveMatrix` kernels are no longer flipped 180° ([#255](https://github.com/DioxusLabs/anyrender/pull/255)), `bias` is scaled to Skia's 0–255 channel units ([#254](https://github.com/DioxusLabs/anyrender/pull/254)), and `edgeMode=wrap` tiles within the primitive subregion ([#256](https://github.com/DioxusLabs/anyrender/pull/256)).
+
 ## [0.13.0] - 2026-11-16
 
 ### Added
@@ -18,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated to AnyRender 0.15, including CSS box shadows, explicit antialiasing, required filter regions and recorded-scene filter images (breaking) ([#117](https://github.com/DioxusLabs/anyrender/pull/117), [#196](https://github.com/DioxusLabs/anyrender/pull/196), [#198](https://github.com/DioxusLabs/anyrender/pull/198), [#176](https://github.com/DioxusLabs/anyrender/pull/176)).
 - Upgraded `skia-safe` to 0.157 ([#124](https://github.com/DioxusLabs/anyrender/pull/124), [#183](https://github.com/DioxusLabs/anyrender/pull/183)).
+- Upgraded `oaty` to 0.3.
 - Implemented expanded SVG filter parameters, colour spaces, tiling and lighter compositing ([#168](https://github.com/DioxusLabs/anyrender/pull/168), [#169](https://github.com/DioxusLabs/anyrender/pull/169), [#170](https://github.com/DioxusLabs/anyrender/pull/170), [#171](https://github.com/DioxusLabs/anyrender/pull/171), [#172](https://github.com/DioxusLabs/anyrender/pull/172), [#174](https://github.com/DioxusLabs/anyrender/pull/174), [#186](https://github.com/DioxusLabs/anyrender/pull/186), [#187](https://github.com/DioxusLabs/anyrender/pull/187)).
 - Use zero-copy font and image data; open Apple TTC faces through CoreText without copying ([#125](https://github.com/DioxusLabs/anyrender/pull/125), [#185](https://github.com/DioxusLabs/anyrender/pull/185)).
 - Use platform text contrast/gamma, CoreText smoothing for emboldened glyphs, and sRGB Metal layers ([#134](https://github.com/DioxusLabs/anyrender/pull/134), [#135](https://github.com/DioxusLabs/anyrender/pull/135), [#138](https://github.com/DioxusLabs/anyrender/pull/138)).

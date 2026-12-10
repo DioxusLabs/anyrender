@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anyrender::{AntiAliasing, Glyph, ImageRenderer, PaintScene};
+use anyrender::{AntiAliasing, Glyph, GlyphPixelSnap, ImageRenderer, PaintScene};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use kurbo::Affine;
 use peniko::{Blob, Color, Fill, FontData};
@@ -23,7 +23,7 @@ fn render(glyph_caching: bool, font: &FontData) -> Vec<u8> {
                     scene.draw_glyphs(
                         font,
                         40.0,
-                        true,
+                        GlyphPixelSnap::Hinted,
                         &[],
                         Default::default(),
                         Fill::NonZero,

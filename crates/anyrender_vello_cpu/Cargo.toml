@@ -1,9 +1,8 @@
 [package]
 name = "anyrender_vello_cpu"
 description = "vello_cpu backend for anyrender"
-version = "0.19.0"
+version = "0.20.0"
 documentation = "https://docs.rs/anyrender_vello_cpu"
-homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 edition.workspace = true
@@ -27,7 +26,7 @@ debug_timer = { workspace = true }
 kurbo = { workspace = true }
 peniko = { workspace = true }
 image = { workspace = true }
-glifo = { workspace = true }
+glifo = { workspace = true, features = ["png"] }
 
 # WindowRenderer backends
 softbuffer_window_renderer = { workspace = true, optional = true }

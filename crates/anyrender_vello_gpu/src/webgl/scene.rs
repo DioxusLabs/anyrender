@@ -1,8 +1,8 @@
 //! WebGL-compatible [`PaintScene`] implementation for [`vello_gpu::Scene`].
 
 use anyrender::{
-    AntiAliasing, Filter, Glyph, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
-    RenderContext,
+    AntiAliasing, Filter, Glyph, GlyphPixelSnap, MaskMode, NormalizedCoord, Paint, PaintRef,
+    PaintScene, RenderContext,
 };
 use glifo::FontEmbolden;
 use kurbo::{Affine, Diagonal2, Rect, Shape, Stroke};
@@ -291,6 +291,8 @@ impl PaintScene for WebGlScenePainter<'_> {
             self.scene
                 .push_clip_path(&clip.into_path(DEFAULT_TOLERANCE));
         }
+        // Pattern antialiasing applies to this clip, not the tile content.
+        self.scene.set_aliasing_threshold(None);
     }
 
     fn pop_layer(&mut self) {
@@ -323,6 +325,8 @@ impl PaintScene for WebGlScenePainter<'_> {
         let paint: anyrender::PaintRef<'a> = paint.into();
         if let anyrender::Paint::Pattern(pattern) = paint {
             let cull_rect = self.cull_rect();
+            self.scene
+                .set_aliasing_threshold((!anti_aliasing.is_enabled()).then_some(127));
             anyrender::stroke_pattern_tiles(
                 self,
                 pattern,
@@ -332,6 +336,7 @@ impl PaintScene for WebGlScenePainter<'_> {
                 shape,
                 cull_rect,
             );
+            self.scene.set_aliasing_threshold(None);
             return;
         }
         self.scene.set_transform(transform);
@@ -358,6 +363,8 @@ impl PaintScene for WebGlScenePainter<'_> {
         let paint: anyrender::PaintRef<'a> = paint.into();
         if let anyrender::Paint::Pattern(pattern) = paint {
             let cull_rect = self.cull_rect();
+            self.scene
+                .set_aliasing_threshold((!anti_aliasing.is_enabled()).then_some(127));
             anyrender::fill_pattern_tiles(
                 self,
                 pattern,
@@ -367,6 +374,7 @@ impl PaintScene for WebGlScenePainter<'_> {
                 shape,
                 cull_rect,
             );
+            self.scene.set_aliasing_threshold(None);
             return;
         }
         self.scene.set_transform(transform);
@@ -389,7 +397,7 @@ impl PaintScene for WebGlScenePainter<'_> {
         &'a mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -408,7 +416,7 @@ impl PaintScene for WebGlScenePainter<'_> {
                 pattern,
                 font,
                 font_size,
-                hint,
+                pixel_snap,
                 normalized_coords,
                 embolden,
                 style,
@@ -426,9 +434,12 @@ impl PaintScene for WebGlScenePainter<'_> {
 
         self.scene
             .set_aliasing_threshold((!anti_aliasing.is_enabled()).then_some(127));
+        // glifo snaps atlas-cached and hinted glyphs to whole pixels vertically.
         let glyph_caching = anti_aliasing.is_enabled()
+            && pixel_snap.snaps_baseline()
             && self.glyph_caching
             && supports_glyph_caching(transform, glyph_transform);
+        let hint = pixel_snap.hints();
         let style: StyleRef<'a> = style.into();
         match style {
             StyleRef::Fill(fill) => {

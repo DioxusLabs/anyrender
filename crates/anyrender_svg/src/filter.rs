@@ -6,8 +6,7 @@
 //! The resulting graph is attached to a layer via [`anyrender::PaintScene::push_layer`].
 //! Whether (and how faithfully) the filter is actually applied depends on the backend.
 //!
-//! Every primitive gets its resolved subregion, except `feOffset`, which (as in resvg)
-//! inherits its input's subregion.
+//! Primitive subregions are resolved by usvg's filter graph.
 //!
 //! Known approximations (accepted silently):
 //!
@@ -37,32 +36,21 @@ use anyrender::filters::{
     turbulence::{TurbulenceFilter, TurbulenceType},
 };
 use kurbo::{Affine, Rect, Vec2};
-use peniko::Color;
-use std::collections::HashMap;
+use peniko::{Color, Mix};
 use std::sync::Arc;
-
-use crate::util;
+use usvg::filtra_types::{self as svg, Input, Primitive};
 
 /// Convert a chain of usvg filters (an element may have multiple filters applied
 /// in sequence) into a single [`anyrender::Filter`] graph.
 ///
 /// Returns `None` if any primitive cannot be expressed with [`FilterEffect`].
 pub(crate) fn to_anyrender_filter(filters: &[Arc<usvg::filter::Filter>]) -> Option<Filter> {
-    let mut graph = Filter::new(to_rect(filters.first()?.rect()));
+    let mut graph = Filter::new(to_rect(filters.first()?.region));
     // Output of the previous filter in the chain. It acts as `SourceGraphic`
     // for the next filter.
     let mut chain_input: Option<FilterId> = None;
     for filter in filters {
         chain_input = Some(convert_filter(&mut graph, filter, chain_input)?);
-    }
-    let output = chain_input?;
-    // `Filter::add` makes each new node the output, but the result can be an
-    // earlier node (e.g. a single-input `feMerge` of a named result).
-    if graph.output() != output {
-        graph.add(
-            FilterEffect::Offset(Vec2::ZERO),
-            FilterInputs::single(FilterInput::Result(output)),
-        );
     }
     Some(graph)
 }
@@ -75,42 +63,41 @@ fn convert_filter(
     filter: &usvg::filter::Filter,
     chain_input: Option<FilterId>,
 ) -> Option<FilterId> {
-    graph.set_region(to_rect(filter.rect()));
+    graph.set_region(to_rect(filter.region));
     let mut ctx = FilterContext {
         graph,
         chain_input,
         source_alpha: None,
-        results: HashMap::new(),
+        results: Vec::with_capacity(filter.nodes().len()),
         color_space: FilterColorSpace::default(),
-        subregion: None,
+        subregion: to_rect(filter.region),
     };
 
-    let mut last: Option<FilterId> = None;
-    for primitive in filter.primitives() {
-        ctx.color_space = match primitive.color_interpolation() {
-            usvg::filter::ColorInterpolation::SRGB => FilterColorSpace::Srgb,
-            usvg::filter::ColorInterpolation::LinearRGB => FilterColorSpace::LinearRgb,
+    for (node, subregion) in filter.nodes().iter().zip(filter.subregions()) {
+        ctx.color_space = match node.color_interpolation {
+            svg::ColorInterpolation::Srgb | svg::ColorInterpolation::Auto => FilterColorSpace::Srgb,
+            svg::ColorInterpolation::LinearRgb => FilterColorSpace::LinearRgb,
         };
-        ctx.subregion = match primitive.kind() {
-            usvg::filter::Kind::Offset(_) => None,
-            _ => Some(to_rect(primitive.rect())),
-        };
-        let id = convert_primitive(&mut ctx, primitive)?;
-        if !primitive.result().is_empty() {
-            ctx.results.insert(primitive.result().to_string(), id);
-        }
-        last = Some(id);
+        ctx.subregion = to_rect(subregion);
+        let id = convert_primitive(&mut ctx, node)?;
+        ctx.results.push(id);
     }
 
-    last
+    ctx.results.last().copied()
 }
 
-fn to_rect(rect: usvg::NonZeroRect) -> Rect {
+fn to_rect(rect: svg::Rect) -> Rect {
+    let x = f64::from(rect.x);
+    let y = f64::from(rect.y);
+    if rect.width <= 0.0 || rect.height <= 0.0 {
+        return Rect::new(x, y, x, y);
+    }
+    // Compute edges at usvg's precision before widening them to user space.
     Rect::new(
-        rect.left() as f64,
-        rect.top() as f64,
-        rect.right() as f64,
-        rect.bottom() as f64,
+        x,
+        y,
+        f64::from(rect.x + rect.width),
+        f64::from(rect.y + rect.height),
     )
 }
 
@@ -120,27 +107,27 @@ struct FilterContext<'a> {
     chain_input: Option<FilterId>,
     /// Memoized `SourceAlpha` node derived from `chain_input`.
     source_alpha: Option<FilterId>,
-    /// Map from primitive `result` names to their graph node ids.
-    results: HashMap<String, FilterId>,
+    /// The graph node id of each converted usvg primitive.
+    results: Vec<FilterId>,
     /// Color space of the primitive being converted.
     color_space: FilterColorSpace,
-    /// Subregion of the primitive being converted, `None` for the default.
-    subregion: Option<Rect>,
+    /// Subregion of the primitive being converted.
+    subregion: Rect,
 }
 
 impl FilterContext<'_> {
     fn add(&mut self, effect: FilterEffect, inputs: FilterInputs) -> FilterId {
         self.graph
-            .add_with_subregion(effect, inputs, self.color_space, self.subregion)
+            .add_with_subregion(effect, inputs, self.color_space, Some(self.subregion))
     }
 
-    fn resolve_input(&mut self, input: &usvg::filter::Input) -> FilterInput {
+    fn resolve_input(&mut self, input: Input) -> FilterInput {
         match input {
-            usvg::filter::Input::SourceGraphic => match self.chain_input {
+            Input::SourceGraphic => match self.chain_input {
                 Some(id) => FilterInput::Result(id),
                 None => FilterInput::Source(FilterSource::SourceGraphic),
             },
-            usvg::filter::Input::SourceAlpha => match self.chain_input {
+            Input::SourceAlpha => match self.chain_input {
                 Some(id) => {
                     let alpha_id = *self.source_alpha.get_or_insert_with(|| {
                         self.graph.add(
@@ -152,187 +139,156 @@ impl FilterContext<'_> {
                 }
                 None => FilterInput::Source(FilterSource::SourceAlpha),
             },
-            // usvg's parser guarantees that references point at an earlier
-            // primitive's `result` within the same filter.
-            usvg::filter::Input::Reference(name) => match self.results.get(name) {
-                Some(id) => FilterInput::Result(*id),
-                None => match self.chain_input {
-                    Some(id) => FilterInput::Result(id),
-                    None => FilterInput::Source(FilterSource::SourceGraphic),
-                },
-            },
+            Input::Result(index) => FilterInput::Result(self.results[index]),
         }
     }
 }
 
 /// Convert a single filter primitive, appending it (and any helper nodes) to the graph.
 ///
-/// Returns `None` for primitives that cannot be expressed, which is only `feImage`.
+/// Returns `None` for primitives that cannot be expressed.
 fn convert_primitive(
     ctx: &mut FilterContext<'_>,
-    primitive: &usvg::filter::Primitive,
+    node: &svg::Node<usvg::Group>,
 ) -> Option<FilterId> {
-    use usvg::filter::Kind;
-
-    let id = match primitive.kind() {
-        Kind::Blend(fe) => {
-            let input1 = ctx.resolve_input(fe.input1());
-            let input2 = ctx.resolve_input(fe.input2());
+    let id = match &node.primitive {
+        Primitive::Blend(fe) => {
+            if fe.no_composite {
+                return None;
+            }
+            let input1 = ctx.resolve_input(node.inputs[0]);
+            let input2 = ctx.resolve_input(node.inputs[1]);
             ctx.add(
-                FilterEffect::Blend(util::to_blend_mode(fe.mode()).mix),
+                FilterEffect::Blend(to_mix(fe.mode)),
                 FilterInputs::dual(input1, input2),
             )
         }
-        Kind::ColorMatrix(fe) => {
-            let matrix = to_color_matrix(fe.kind());
-            let input = ctx.resolve_input(fe.input());
+        Primitive::ColorMatrix(fe) => {
+            let matrix = to_color_matrix(fe);
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
                 FilterEffect::ColorMatrix(matrix),
                 FilterInputs::single(input),
             )
         }
-        Kind::ComponentTransfer(fe) => {
+        Primitive::ComponentTransfer(fe) => {
             let filter = ComponentTransferFilter {
-                red_function: to_transfer_function(fe.func_r()),
-                green_function: to_transfer_function(fe.func_g()),
-                blue_function: to_transfer_function(fe.func_b()),
-                alpha_function: to_transfer_function(fe.func_a()),
+                red_function: to_transfer_function(&fe.red),
+                green_function: to_transfer_function(&fe.green),
+                blue_function: to_transfer_function(&fe.blue),
+                alpha_function: to_transfer_function(&fe.alpha),
             };
-            let input = ctx.resolve_input(fe.input());
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
                 FilterEffect::ComponentTransfer(filter),
                 FilterInputs::single(input),
             )
         }
-        Kind::Composite(fe) => {
-            let operator = match fe.operator() {
-                usvg::filter::CompositeOperator::Over => CompositeOperator::Over,
-                usvg::filter::CompositeOperator::In => CompositeOperator::In,
-                usvg::filter::CompositeOperator::Out => CompositeOperator::Out,
-                usvg::filter::CompositeOperator::Atop => CompositeOperator::Atop,
-                usvg::filter::CompositeOperator::Xor => CompositeOperator::Xor,
-                usvg::filter::CompositeOperator::Lighter => CompositeOperator::Lighter,
-                usvg::filter::CompositeOperator::Arithmetic { k1, k2, k3, k4 } => {
+        Primitive::Composite(fe) => {
+            let operator = match fe.operator {
+                svg::CompositeOperator::Over => CompositeOperator::Over,
+                svg::CompositeOperator::In => CompositeOperator::In,
+                svg::CompositeOperator::Out => CompositeOperator::Out,
+                svg::CompositeOperator::Atop => CompositeOperator::Atop,
+                svg::CompositeOperator::Xor => CompositeOperator::Xor,
+                svg::CompositeOperator::Lighter => CompositeOperator::Lighter,
+                svg::CompositeOperator::Arithmetic { k1, k2, k3, k4 } => {
                     CompositeOperator::Arithmetic(ArithmeticCompositeOperator { k1, k2, k3, k4 })
                 }
             };
-            let input1 = ctx.resolve_input(fe.input1());
-            let input2 = ctx.resolve_input(fe.input2());
+            let input1 = ctx.resolve_input(node.inputs[0]);
+            let input2 = ctx.resolve_input(node.inputs[1]);
             ctx.add(
                 FilterEffect::Composite(operator),
                 FilterInputs::dual(input1, input2),
             )
         }
-        Kind::ConvolveMatrix(fe) => {
-            let matrix = fe.matrix();
-            let kernel = ConvolutionKernel {
-                columns: matrix.columns(),
-                rows: matrix.rows(),
-                values: matrix.data().to_vec(),
-                target_x: matrix.target_x(),
-                target_y: matrix.target_y(),
-                edge_mode: match fe.edge_mode() {
-                    usvg::filter::EdgeMode::None => EdgeMode::None,
-                    usvg::filter::EdgeMode::Duplicate => EdgeMode::Duplicate,
-                    usvg::filter::EdgeMode::Wrap => EdgeMode::Wrap,
-                },
-                divisor: fe.divisor().get(),
-                bias: fe.bias(),
-                preserve_alpha: fe.preserve_alpha(),
-            };
-            let input = ctx.resolve_input(fe.input());
-            ctx.add(
-                FilterEffect::ConvolveMatrix(kernel),
-                FilterInputs::single(input),
-            )
+        Primitive::ConvolveMatrix(fe) => {
+            let input = ctx.resolve_input(node.inputs[0]);
+            let effect = to_convolution(fe).map_or(
+                FilterEffect::Offset(Vec2::ZERO),
+                FilterEffect::ConvolveMatrix,
+            );
+            ctx.add(effect, FilterInputs::single(input))
         }
-        Kind::DiffuseLighting(fe) => {
+        Primitive::DiffuseLighting(fe) => {
             let filter = DiffuseLightingFilter {
-                surface_scale: fe.surface_scale(),
-                diffuse_constant: fe.diffuse_constant(),
+                surface_scale: fe.surface_scale,
+                diffuse_constant: fe.diffuse_constant,
                 kernel_unit_length: 1.0,
-                light_source: to_light_source(fe.light_source()),
-                lighting_color: to_color(fe.lighting_color()),
+                light_source: to_light_source(fe.light_source),
+                lighting_color: to_color(fe.lighting_color, 1.0).with_alpha(1.0),
             };
-            let input = ctx.resolve_input(fe.input());
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
                 FilterEffect::DiffuseLighting(filter),
                 FilterInputs::single(input),
             )
         }
-        Kind::SpecularLighting(fe) => {
+        Primitive::SpecularLighting(fe) => {
             let filter = SpecularLightingFilter {
-                surface_scale: fe.surface_scale(),
-                specular_constant: fe.specular_constant(),
-                specular_exponent: fe.specular_exponent(),
+                surface_scale: fe.surface_scale,
+                specular_constant: fe.specular_constant,
+                specular_exponent: fe.specular_exponent,
                 kernel_unit_length: 1.0,
-                light_source: to_light_source(fe.light_source()),
-                lighting_color: to_color(fe.lighting_color()),
+                light_source: to_light_source(fe.light_source),
+                lighting_color: to_color(fe.lighting_color, 1.0).with_alpha(1.0),
             };
-            let input = ctx.resolve_input(fe.input());
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
                 FilterEffect::SpecularLighting(filter),
                 FilterInputs::single(input),
             )
         }
-        Kind::DisplacementMap(fe) => {
+        Primitive::DisplacementMap(fe) => {
             let filter = DisplacementMapFilter {
-                scale: fe.scale(),
-                x_channel: to_color_channel(fe.x_channel_selector()),
-                y_channel: to_color_channel(fe.y_channel_selector()),
+                scale: fe.scale,
+                x_channel: to_color_channel(fe.x_channel),
+                y_channel: to_color_channel(fe.y_channel),
             };
-            let input1 = ctx.resolve_input(fe.input1());
-            let input2 = ctx.resolve_input(fe.input2());
+            let input1 = ctx.resolve_input(node.inputs[0]);
+            let input2 = ctx.resolve_input(node.inputs[1]);
             ctx.add(
                 FilterEffect::DisplacementMap(filter),
                 FilterInputs::dual(input1, input2),
             )
         }
-        Kind::DropShadow(fe) => {
-            let color = fe.color();
+        Primitive::DropShadow(fe) => {
             let effect = FilterEffect::DropShadow(DropShadow {
-                dx: fe.dx(),
-                dy: fe.dy(),
-                std_deviation_x: fe.std_dev_x().get(),
-                std_deviation_y: fe.std_dev_y().get(),
-                color: Color::from_rgba8(color.red, color.green, color.blue, fe.opacity().to_u8()),
+                dx: fe.dx,
+                dy: fe.dy,
+                std_deviation_x: fe.std_dev_x.max(0.0),
+                std_deviation_y: fe.std_dev_y.max(0.0),
+                color: to_color(fe.color, fe.opacity),
                 edge_mode: EdgeMode::None,
             });
-            let input = ctx.resolve_input(fe.input());
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(effect, FilterInputs::single(input))
         }
-        Kind::Flood(fe) => {
-            let color = fe.color();
-            ctx.add(
-                FilterEffect::Flood(Color::from_rgba8(
-                    color.red,
-                    color.green,
-                    color.blue,
-                    fe.opacity().to_u8(),
-                )),
-                FilterInputs::NONE,
-            )
-        }
-        Kind::GaussianBlur(fe) => {
+        Primitive::Flood(fe) => ctx.add(
+            FilterEffect::Flood(to_color(fe.color, fe.opacity)),
+            FilterInputs::NONE,
+        ),
+        Primitive::GaussianBlur(fe) => {
             let blur = GaussianBlurFilter {
-                std_deviation_x: fe.std_dev_x().get(),
-                std_deviation_y: fe.std_dev_y().get(),
-                edge_mode: EdgeMode::None,
+                std_deviation_x: fe.std_dev_x.max(0.0),
+                std_deviation_y: fe.std_dev_y.max(0.0),
+                edge_mode: to_edge_mode(fe.edge_mode),
             };
-            let input = ctx.resolve_input(fe.input());
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
                 FilterEffect::GaussianBlur(blur),
                 FilterInputs::single(input),
             )
         }
-        Kind::Image(fe) => {
+        Primitive::Image(fe) => {
             // As in resvg, the content is positioned relative to the primitive subregion.
-            let origin = ctx.subregion.map_or(Vec2::ZERO, |r| r.origin().to_vec2());
+            let origin = ctx.subregion.origin().to_vec2();
             let mut scene = anyrender::recording::Scene::new();
             let mut unsupported = false;
             crate::render::render_group(
                 &mut scene,
-                fe.root(),
+                fe,
                 Affine::translate(origin),
                 &mut |_: &mut anyrender::recording::Scene, _: &usvg::Node, _: Affine| {
                     unsupported = true
@@ -347,67 +303,82 @@ fn convert_primitive(
                 FilterInputs::NONE,
             )
         }
-        Kind::Merge(fe) => {
-            // Express an n-ary merge as a chain of `Over` composites
-            // (first input at the bottom).
-            let mut acc: Option<FilterInput> = None;
-            for input in fe.inputs() {
-                let input = ctx.resolve_input(input);
-                acc = Some(match acc {
-                    None => input,
-                    Some(below) => FilterInput::Result(ctx.add(
-                        FilterEffect::Composite(CompositeOperator::Over),
-                        FilterInputs::dual(input, below),
-                    )),
-                });
-            }
-            match acc {
-                Some(FilterInput::Result(id)) => id,
-                // A single source input: pass it through unchanged.
-                Some(input @ FilterInput::Source(_)) => ctx.add(
+        Primitive::Merge(_) => match node.inputs.as_slice() {
+            [] => ctx.add(FilterEffect::Flood(Color::TRANSPARENT), FilterInputs::NONE),
+            [input] => {
+                let input = ctx.resolve_input(*input);
+                ctx.add(
                     FilterEffect::Offset(Vec2::ZERO),
                     FilterInputs::single(input),
-                ),
-                // No inputs: transparent black.
-                None => ctx.add(FilterEffect::Flood(Color::TRANSPARENT), FilterInputs::NONE),
+                )
             }
+            [first, second, rest @ ..] => {
+                // Merge later inputs over earlier inputs.
+                let below = ctx.resolve_input(*first);
+                let above = ctx.resolve_input(*second);
+                let mut result = ctx.add(
+                    FilterEffect::Composite(CompositeOperator::Over),
+                    FilterInputs::dual(above, below),
+                );
+                for &input in rest {
+                    let above = ctx.resolve_input(input);
+                    result = ctx.add(
+                        FilterEffect::Composite(CompositeOperator::Over),
+                        FilterInputs::dual(above, FilterInput::Result(result)),
+                    );
+                }
+                result
+            }
+        },
+        Primitive::Morphology(fe) if !(fe.radius_x > 0.0 && fe.radius_y > 0.0) => {
+            let input = ctx.resolve_input(node.inputs[0]);
+            ctx.add(
+                FilterEffect::Offset(Vec2::ZERO),
+                FilterInputs::single(input),
+            )
         }
-        Kind::Morphology(fe) => {
+        Primitive::Morphology(fe) => {
             let filter = MorphologyFilter {
-                operator: match fe.operator() {
-                    usvg::filter::MorphologyOperator::Erode => MorphologyOperator::Erode,
-                    usvg::filter::MorphologyOperator::Dilate => MorphologyOperator::Dilate,
+                operator: match fe.operator {
+                    svg::MorphologyOperator::Erode => MorphologyOperator::Erode,
+                    svg::MorphologyOperator::Dilate => MorphologyOperator::Dilate,
                 },
-                radius_x: fe.radius_x().get(),
-                radius_y: fe.radius_y().get(),
+                radius_x: fe.radius_x,
+                radius_y: fe.radius_y,
             };
-            let input = ctx.resolve_input(fe.input());
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
                 FilterEffect::Morphology(filter),
                 FilterInputs::single(input),
             )
         }
-        Kind::Offset(fe) => {
-            let input = ctx.resolve_input(fe.input());
+        Primitive::Offset(fe) => {
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(
-                FilterEffect::Offset(Vec2::new(fe.dx() as f64, fe.dy() as f64)),
+                FilterEffect::Offset(Vec2::new(fe.dx as f64, fe.dy as f64)),
                 FilterInputs::single(input),
             )
         }
-        Kind::Tile(fe) => {
-            let input = ctx.resolve_input(fe.input());
+        Primitive::Tile(_) => {
+            let input = ctx.resolve_input(node.inputs[0]);
             ctx.add(FilterEffect::Tile, FilterInputs::single(input))
         }
-        Kind::Turbulence(fe) => {
+        Primitive::Turbulence(fe) => {
+            let (base_frequency_x, base_frequency_y) =
+                if fe.base_frequency_x >= 0.0 && fe.base_frequency_y >= 0.0 {
+                    (fe.base_frequency_x, fe.base_frequency_y)
+                } else {
+                    (0.0, 0.0)
+                };
             let filter = TurbulenceFilter {
-                base_frequency_x: fe.base_frequency_x().get(),
-                base_frequency_y: fe.base_frequency_y().get(),
-                stitch_tiles: fe.stitch_tiles(),
-                num_octaves: fe.num_octaves(),
-                seed: fe.seed() as f32,
-                turbulence_type: match fe.kind() {
-                    usvg::filter::TurbulenceKind::FractalNoise => TurbulenceType::FractalNoise,
-                    usvg::filter::TurbulenceKind::Turbulence => TurbulenceType::Turbulence,
+                base_frequency_x,
+                base_frequency_y,
+                stitch_tiles: fe.stitch_tiles,
+                num_octaves: u32::try_from(fe.num_octaves).unwrap_or(1),
+                seed: fe.seed,
+                turbulence_type: match fe.kind {
+                    svg::TurbulenceType::FractalNoise => TurbulenceType::FractalNoise,
+                    svg::TurbulenceType::Turbulence => TurbulenceType::Turbulence,
                 },
             };
             ctx.add(FilterEffect::Turbulence(filter), FilterInputs::NONE)
@@ -417,26 +388,19 @@ fn convert_primitive(
     Some(id)
 }
 
-fn to_color_matrix(kind: &usvg::filter::ColorMatrixKind) -> ColorMatrix {
+fn to_color_matrix(kind: &svg::ColorMatrix) -> ColorMatrix {
     match kind {
-        usvg::filter::ColorMatrixKind::Matrix(values) => {
-            // usvg guarantees exactly 20 values.
-            let mut matrix = [0.0; 20];
-            matrix.copy_from_slice(values);
-            ColorMatrix(matrix)
-        }
-        usvg::filter::ColorMatrixKind::Saturate(amount) => ColorMatrix::saturate(amount.get()),
-        usvg::filter::ColorMatrixKind::HueRotate(degrees) => {
-            ColorMatrix::hue_rotate(degrees.to_radians())
-        }
-        usvg::filter::ColorMatrixKind::LuminanceToAlpha => ColorMatrix::LUMINANCE_TO_ALPHA,
+        svg::ColorMatrix::Matrix(values) => ColorMatrix(*values),
+        svg::ColorMatrix::Saturate(amount) => ColorMatrix::saturate(*amount),
+        svg::ColorMatrix::HueRotate(degrees) => ColorMatrix::hue_rotate(degrees.to_radians()),
+        svg::ColorMatrix::LuminanceToAlpha => ColorMatrix::LUMINANCE_TO_ALPHA,
     }
 }
 
-fn to_transfer_function(func: &usvg::filter::TransferFunction) -> TransferFunction {
+fn to_transfer_function(func: &svg::TransferFunction) -> TransferFunction {
     match func {
-        usvg::filter::TransferFunction::Identity => TransferFunction::Identity,
-        usvg::filter::TransferFunction::Table(values) => match values.len() {
+        svg::TransferFunction::Identity => TransferFunction::Identity,
+        svg::TransferFunction::Table(values) => match values.len() {
             // An empty table is an identity transform, and a single-value
             // table is a constant function.
             // See <https://www.w3.org/TR/filter-effects-1/#element-attrdef-fecomponenttransfer-tablevalues>
@@ -444,17 +408,17 @@ fn to_transfer_function(func: &usvg::filter::TransferFunction) -> TransferFuncti
             1 => TransferFunction::Table([values[0], values[0]].into_iter().collect()),
             _ => TransferFunction::Table(values.iter().copied().collect()),
         },
-        usvg::filter::TransferFunction::Discrete(values) => match values.len() {
+        svg::TransferFunction::Discrete(values) => match values.len() {
             0 => TransferFunction::Identity,
             _ => TransferFunction::Discrete(values.clone()),
         },
-        usvg::filter::TransferFunction::Linear { slope, intercept } => {
+        svg::TransferFunction::Linear { slope, intercept } => {
             TransferFunction::Linear(LinearTransferFunction {
                 slope: *slope,
                 intercept: *intercept,
             })
         }
-        usvg::filter::TransferFunction::Gamma {
+        svg::TransferFunction::Gamma {
             amplitude,
             exponent,
             offset,
@@ -466,43 +430,104 @@ fn to_transfer_function(func: &usvg::filter::TransferFunction) -> TransferFuncti
     }
 }
 
-fn to_color_channel(channel: usvg::filter::ColorChannel) -> ColorChannel {
+fn to_color_channel(channel: svg::ColorChannel) -> ColorChannel {
     match channel {
-        usvg::filter::ColorChannel::R => ColorChannel::Red,
-        usvg::filter::ColorChannel::G => ColorChannel::Green,
-        usvg::filter::ColorChannel::B => ColorChannel::Blue,
-        usvg::filter::ColorChannel::A => ColorChannel::Alpha,
+        svg::ColorChannel::R => ColorChannel::Red,
+        svg::ColorChannel::G => ColorChannel::Green,
+        svg::ColorChannel::B => ColorChannel::Blue,
+        svg::ColorChannel::A => ColorChannel::Alpha,
     }
 }
 
-fn to_light_source(light_source: usvg::filter::LightSource) -> LightSource {
+fn to_light_source(light_source: svg::LightSource) -> LightSource {
     match light_source {
-        usvg::filter::LightSource::DistantLight(light) => {
-            LightSource::Distant(DistantLightSource {
-                azimuth: light.azimuth,
-                elevation: light.elevation,
-            })
-        }
-        usvg::filter::LightSource::PointLight(light) => LightSource::Point(PointLightSource {
+        svg::LightSource::Distant(light) => LightSource::Distant(DistantLightSource {
+            azimuth: light.azimuth,
+            elevation: light.elevation,
+        }),
+        svg::LightSource::Point(light) => LightSource::Point(PointLightSource {
             x: light.x,
             y: light.y,
             z: light.z,
         }),
-        usvg::filter::LightSource::SpotLight(light) => LightSource::Spot(SpotLightSource {
+        svg::LightSource::Spot(light) => LightSource::Spot(SpotLightSource {
             x: light.x,
             y: light.y,
             z: light.z,
             points_at_x: light.points_at_x,
             points_at_y: light.points_at_y,
             points_at_z: light.points_at_z,
-            specular_exponent: light.specular_exponent.get(),
+            specular_exponent: light.specular_exponent,
             limiting_cone_angle: light.limiting_cone_angle,
         }),
     }
 }
 
-fn to_color(color: usvg::Color) -> Color {
-    Color::from_rgb8(color.red, color.green, color.blue)
+fn to_color(color: svg::Color, opacity: f32) -> Color {
+    let color = color.with_opacity(opacity);
+    Color::new([color.r, color.g, color.b, color.a].map(|channel| channel.clamp(0.0, 1.0)))
+}
+
+fn to_convolution(fe: &svg::ConvolveMatrix) -> Option<ConvolutionKernel> {
+    if u64::from(fe.order_x) * u64::from(fe.order_y) != fe.kernel.len() as u64 {
+        return None;
+    }
+    let target = |value: Option<i32>, order| {
+        value
+            .and_then(|target| u32::try_from(target).ok())
+            .filter(|&target| target < order)
+            .unwrap_or(order / 2)
+    };
+    let divisor = fe
+        .divisor
+        .filter(|&divisor| divisor != 0.0 && divisor.is_finite())
+        .unwrap_or_else(
+            || match fe.kernel.iter().map(|&weight| f64::from(weight)).sum() {
+                0.0 => 1.0,
+                sum => sum as f32,
+            },
+        );
+    Some(ConvolutionKernel {
+        columns: fe.order_x,
+        rows: fe.order_y,
+        values: fe.kernel.clone(),
+        target_x: target(fe.target_x, fe.order_x),
+        target_y: target(fe.target_y, fe.order_y),
+        edge_mode: to_edge_mode(fe.edge_mode),
+        divisor,
+        bias: fe.bias,
+        preserve_alpha: fe.preserve_alpha,
+    })
+}
+
+fn to_edge_mode(mode: svg::EdgeMode) -> EdgeMode {
+    match mode {
+        svg::EdgeMode::None => EdgeMode::None,
+        svg::EdgeMode::Duplicate => EdgeMode::Duplicate,
+        svg::EdgeMode::Wrap => EdgeMode::Wrap,
+        svg::EdgeMode::Mirror => EdgeMode::Mirror,
+    }
+}
+
+fn to_mix(mode: svg::BlendMode) -> Mix {
+    match mode {
+        svg::BlendMode::Normal => Mix::Normal,
+        svg::BlendMode::Multiply => Mix::Multiply,
+        svg::BlendMode::Screen => Mix::Screen,
+        svg::BlendMode::Overlay => Mix::Overlay,
+        svg::BlendMode::Darken => Mix::Darken,
+        svg::BlendMode::Lighten => Mix::Lighten,
+        svg::BlendMode::ColorDodge => Mix::ColorDodge,
+        svg::BlendMode::ColorBurn => Mix::ColorBurn,
+        svg::BlendMode::HardLight => Mix::HardLight,
+        svg::BlendMode::SoftLight => Mix::SoftLight,
+        svg::BlendMode::Difference => Mix::Difference,
+        svg::BlendMode::Exclusion => Mix::Exclusion,
+        svg::BlendMode::Hue => Mix::Hue,
+        svg::BlendMode::Saturation => Mix::Saturation,
+        svg::BlendMode::Color => Mix::Color,
+        svg::BlendMode::Luminosity => Mix::Luminosity,
+    }
 }
 
 #[cfg(test)]
@@ -510,7 +535,9 @@ mod tests {
     use super::*;
 
     fn filters_of_first_group(svg: &str) -> Vec<Arc<usvg::filter::Filter>> {
-        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+        let tree =
+            usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default())
+                .unwrap();
         let usvg::Node::Group(group) = &tree.root().children()[0] else {
             panic!("expected group");
         };
@@ -576,7 +603,7 @@ mod tests {
         assert_eq!(graph.nodes().len(), 1);
         assert_eq!(
             graph.nodes()[0].effect,
-            FilterEffect::drop_shadow(2.0, 4.0, 1.5, Color::from_rgba8(0, 0, 0, 128))
+            FilterEffect::drop_shadow(2.0, 4.0, 1.5, Color::BLACK.with_alpha(0.5))
         );
     }
 
@@ -694,14 +721,74 @@ mod tests {
     }
 
     #[test]
+    fn convolution_uses_defaults_for_invalid_attributes() {
+        let node = single_node(
+            r#"<feConvolveMatrix order="2" kernelMatrix="1 2 3 4" targetX="-1" targetY="2" divisor="0" edgeMode="mirror"/>"#,
+        );
+        let FilterEffect::ConvolveMatrix(kernel) = node.effect else {
+            panic!("expected convolve, got {:?}", node.effect);
+        };
+        assert_eq!((kernel.target_x, kernel.target_y), (1, 1));
+        assert_eq!(kernel.divisor, 10.0);
+        assert_eq!(kernel.edge_mode, EdgeMode::Mirror);
+
+        let invalid = single_node(r#"<feConvolveMatrix order="2" kernelMatrix="1 2 3"/>"#);
+        assert_eq!(invalid.effect, FilterEffect::Offset(Vec2::ZERO));
+        assert_eq!(
+            invalid.inputs,
+            FilterInputs::single(FilterInput::Source(FilterSource::SourceGraphic))
+        );
+    }
+
+    #[test]
+    fn convolution_zero_sum_uses_unit_divisor() {
+        let node = single_node(
+            r#"<feConvolveMatrix kernelMatrix="0.1 0.1 0.1 0.1 0.1 0.1 0.1 0.1 -0.8"/>"#,
+        );
+        let FilterEffect::ConvolveMatrix(kernel) = node.effect else {
+            panic!("expected convolve");
+        };
+        assert_eq!(kernel.divisor, 1.0);
+    }
+
+    #[test]
+    fn raw_blur_and_morphology_parameters_are_normalized() {
+        let blur = single_node(r#"<feGaussianBlur stdDeviation="-2 3"/>"#);
+        let FilterEffect::GaussianBlur(blur) = blur.effect else {
+            panic!("expected blur");
+        };
+        assert_eq!((blur.std_deviation_x, blur.std_deviation_y), (0.0, 3.0));
+        let morphology = single_node(r#"<feMorphology radius="0 3"/>"#);
+        assert_eq!(morphology.effect, FilterEffect::Offset(Vec2::ZERO));
+    }
+
+    #[test]
+    fn turbulence_rejects_negative_frequency_pairs_and_octaves() {
+        let node =
+            single_node(r#"<feTurbulence baseFrequency="0.05 -0.2" numOctaves="-2" seed="1.9"/>"#);
+        let FilterEffect::Turbulence(turbulence) = node.effect else {
+            panic!("expected turbulence");
+        };
+        assert_eq!(
+            (turbulence.base_frequency_x, turbulence.base_frequency_y),
+            (0.0, 0.0)
+        );
+        assert_eq!(turbulence.num_octaves, 1);
+        assert_eq!(turbulence.seed, 1.9);
+    }
+
+    #[test]
     fn lighting_color() {
         let node = single_node(
-            r#"<feDiffuseLighting lighting-color="rgb(10, 20, 30)"><feDistantLight/></feDiffuseLighting>"#,
+            r#"<feDiffuseLighting lighting-color="rgba(10, 20, 30, 0.5)"><feDistantLight/></feDiffuseLighting>"#,
         );
         let FilterEffect::DiffuseLighting(lighting) = node.effect else {
             panic!("expected diffuse lighting, got {:?}", node.effect);
         };
-        assert_eq!(lighting.lighting_color, Color::from_rgb8(10, 20, 30));
+        assert_eq!(
+            lighting.lighting_color.to_rgba8(),
+            Color::from_rgb8(10, 20, 30).to_rgba8()
+        );
     }
 
     #[test]
@@ -732,9 +819,23 @@ mod tests {
         let blur = single_node(r#"<feGaussianBlur stdDeviation="3"/>"#);
         assert_eq!(rounded(blur.subregion), Rect::new(-5.0, -5.0, 55.0, 55.0));
 
-        // `feOffset` inherits its input's subregion, here the source graphic's filter region.
+        // The explicit x overrides just that part of the default subregion.
         let offset = single_node(r#"<feOffset x="10" dx="5"/>"#);
-        assert_eq!(offset.subregion, offset.region);
+        assert_eq!(rounded(offset.subregion), Rect::new(10.0, -5.0, 55.0, 55.0));
+    }
+
+    #[test]
+    fn fractional_primitive_subregion_keeps_usvg_edges() {
+        let rect = to_rect(svg::Rect::new(49.6, 49.6, 100.0, 100.0));
+        assert_eq!(
+            rect,
+            Rect::new(
+                f64::from(49.6_f32),
+                f64::from(49.6_f32),
+                f64::from(149.6_f32),
+                f64::from(149.6_f32),
+            )
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@
 members = [
   "crates/anyrender",
   "crates/image_filters_types",
+  "crates/pixmap",
   "crates/anyrender_serialize",
   "crates/anyrender_skia",
   "crates/anyrender_vello",
@@ -20,7 +21,6 @@ resolver = "2"
 
 [workspace.package]
 license = "MIT OR Apache-2.0"
-homepage = "https://github.com/dioxuslabs/anyrender"
 repository = "https://github.com/dioxuslabs/anyrender"
 categories = ["gui"]
 edition = "2024"
@@ -28,27 +28,28 @@ rust-version = "1.90.0"
 
 [workspace.dependencies]
 # AnyRender dependencies (in-repo)
-anyrender = { version = "0.15.0", path = "./crates/anyrender" }
+anyrender = { version = "0.16.0", path = "./crates/anyrender" }
 image_filters_types = { version = "0.1.0", path = "./crates/image_filters_types" }
-anyrender_serialize = { version = "0.9.0", path = "./crates/anyrender_serialize" }
-anyrender_skia = { version = "0.13.0", path = "./crates/anyrender_skia" }
-anyrender_tiny_skia = { version = "0.1.0", path = "./crates/anyrender_tiny_skia" }
-anyrender_vello = { version = "0.16.0", path = "./crates/anyrender_vello" }
-anyrender_vello_cpu = { version = "0.19.0", path = "./crates/anyrender_vello_cpu" }
-anyrender_vello_gpu = { version = "0.12.0", path = "./crates/anyrender_vello_gpu" }
-anyrender_svg = { version = "0.16.0", path = "./crates/anyrender_svg" }
+pixmap = { version = "0.1.0", path = "./crates/pixmap" }
+anyrender_serialize = { version = "0.10.0", path = "./crates/anyrender_serialize" }
+anyrender_skia = { version = "0.14.0", path = "./crates/anyrender_skia" }
+anyrender_tiny_skia = { version = "0.2.0", path = "./crates/anyrender_tiny_skia" }
+anyrender_vello = { version = "0.17.0", path = "./crates/anyrender_vello" }
+anyrender_vello_cpu = { version = "0.20.0", path = "./crates/anyrender_vello_cpu" }
+anyrender_vello_gpu = { version = "0.13.1", path = "./crates/anyrender_vello_gpu" }
+anyrender_svg = { version = "0.17.0", path = "./crates/anyrender_svg" }
 wgpu_context = { version = "0.11.0", path = "./crates/wgpu_context" }
-pixels_window_renderer = { version = "0.10.0", path = "./crates/pixels_window_renderer" }
-softbuffer_window_renderer = { version = "0.10.0", path = "./crates/softbuffer_window_renderer" }
+pixels_window_renderer = { version = "0.11.0", path = "./crates/pixels_window_renderer" }
+softbuffer_window_renderer = { version = "0.11.0", path = "./crates/softbuffer_window_renderer" }
 
 # Serialization
 serde = "1.0.228"
 serde_json = "1.0"
 zip = { version = "9.6", default-features = false, features = ["deflate"] }
 sha2 = "0.11"
-skera = "0.9"
-read-fonts = "0.46"
-skrifa = { version = "0.49", default-features = false, features = ["std"] }
+skera = "0.10"
+read-fonts = "0.47"
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
 ttf2woff2 = "0.11"
 wuff = "0.2"
 
@@ -58,15 +59,15 @@ linebender_resource_handle = "0.1"
 peniko = "0.6"
 kurbo = "0.13.1"
 color = "0.3"
-glifo = { version = "0.5", features = ["png"] }
-vello = { version = "0.12", features = ["wgpu"] }
-vello_cpu = { version = "0.4", default-features = false, features = [
+glifo = { version = "0.6" }
+vello = { version = "0.12.1", features = ["wgpu"] }
+vello_cpu = { version = "0.5", default-features = false, features = [
   "std",
   "text",
   "u8_pipeline",
 ] }
-vello_gpu = { version = "0.4" }
-vello_common = { version = "0.4" }
+vello_gpu = { version = "0.5" }
+vello_common = { version = "0.5" }
 
 # Rendering
 wgpu = "30"
@@ -75,8 +76,9 @@ softbuffer = "0.4"
 pixels = "0.17"
 
 # SVG
-usvg = { version = "0.50.0", default-features = false }
+usvg = { version = "0.51.0", default-features = false }
 image = { version = "0.25", default-features = false }
+png = "0.18"
 
 # Other dependencies
 debug_timer = "0.1.1"
