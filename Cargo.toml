@@ -36,7 +36,7 @@ anyrender_skia = { version = "0.14.0", path = "./crates/anyrender_skia" }
 anyrender_tiny_skia = { version = "0.2.0", path = "./crates/anyrender_tiny_skia" }
 anyrender_vello = { version = "0.17.0", path = "./crates/anyrender_vello" }
 anyrender_vello_cpu = { version = "0.20.0", path = "./crates/anyrender_vello_cpu" }
-anyrender_vello_gpu = { version = "0.13.0", path = "./crates/anyrender_vello_gpu" }
+anyrender_vello_gpu = { version = "0.13.1", path = "./crates/anyrender_vello_gpu" }
 anyrender_svg = { version = "0.17.0", path = "./crates/anyrender_svg" }
 wgpu_context = { version = "0.11.0", path = "./crates/wgpu_context" }
 pixels_window_renderer = { version = "0.11.0", path = "./crates/pixels_window_renderer" }
