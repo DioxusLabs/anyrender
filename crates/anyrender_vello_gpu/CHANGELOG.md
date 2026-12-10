@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Versions through 0.11.0 were published as `anyrender_vello_hybrid`.
 
+## [Unreleased]
+
+### Fixed
+
+- PNG bitmap glyphs, such as Apple Color Emoji, are skipped again instead of panicking with "pixmap image sources are not supported by Vello GPU". `glifo`'s `png` feature is now enabled only by `anyrender_vello_cpu`.
+
 ## [0.13.0] - 2026-12-08
 
 ### Added
