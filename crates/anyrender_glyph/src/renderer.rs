@@ -14,7 +14,7 @@ use crate::raster::{
     DrawCommand, GlyphCommands, GlyphCommandsInner, GlyphRaster, GlyphRasterJob, JobContent,
     RasterMetrics, replay,
 };
-use crate::util::AffineExt;
+use crate::util::{AffineExt, biased_floor};
 use crate::{kurbo, peniko};
 use alloc::vec::Vec;
 #[cfg(not(feature = "std"))]
@@ -414,8 +414,8 @@ pub(crate) fn draw_cached_glyph_in_run<R: GlyphRenderer>(
         CachedGlyphType::Outline => {
             let [_, _, _, _, tx, ty] = transform.as_coeffs();
             let rect_transform = Affine::translate((
-                tx.floor() + metrics.bearing_x as f64,
-                ty.floor() + metrics.bearing_y as f64,
+                biased_floor(tx) + metrics.bearing_x as f64,
+                biased_floor(ty) + metrics.bearing_y as f64,
             ));
             let area = Rect::new(0.0, 0.0, metrics.width as f64, metrics.height as f64);
             let tint = Some(context_color);
@@ -459,8 +459,8 @@ pub(crate) fn render_cached_glyph<R: GlyphRenderer>(
             let tint = renderer.get_context_color();
             let [_, _, _, _, tx, ty] = transform.as_coeffs();
             let rect_transform = Affine::translate((
-                tx.floor() + metrics.bearing_x as f64,
-                ty.floor() + metrics.bearing_y as f64,
+                biased_floor(tx) + metrics.bearing_x as f64,
+                biased_floor(ty) + metrics.bearing_y as f64,
             ));
             let area = Rect::new(0.0, 0.0, metrics.width as f64, metrics.height as f64);
             render_from_cache(

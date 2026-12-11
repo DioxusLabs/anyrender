@@ -24,7 +24,7 @@ use crate::renderer::{
     DeferredGlyph, draw_cached_glyph_in_run, fill_glyph, flush_deferred_glyphs,
     render_cached_glyph, stroke_glyph, supports_raster_caching,
 };
-use crate::util::AffineExt;
+use crate::util::{AffineExt, biased_floor, biased_fract};
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -482,7 +482,8 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
             let outline_cache_key = (outline_cache_enabled
                 && supports_raster_caching(&outline_transform, CachedGlyphType::Outline))
             .then(|| {
-                let fractional_x = outline_transform.translation().x.fract() as f32;
+                // Must split `x` the same way the cached image is placed.
+                let fractional_x = biased_fract(outline_transform.translation().x) as f32;
                 GlyphCacheKey::new(
                     font_info.id,
                     font_info.index,
@@ -1358,7 +1359,8 @@ fn calculate_outline_transform(
         .as_coeffs();
 
     if hinting_instance.is_some() {
-        final_transform[5] = final_transform[5].round();
+        // Rounds halves up, so a whole-pixel translation moves the baseline by exactly that much.
+        final_transform[5] = biased_floor(final_transform[5] + 0.5);
     }
 
     Affine::new(final_transform)
