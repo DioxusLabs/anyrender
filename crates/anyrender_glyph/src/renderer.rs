@@ -530,10 +530,6 @@ fn cache_and_render_bitmap<R: GlyphRenderer>(
     transform: Affine,
     key: &GlyphCacheKey,
 ) -> Result<(), GlyphBitmap> {
-    if !supports_raster_caching(&transform, CachedGlyphType::Bitmap) {
-        return Err(glyph);
-    }
-
     let metrics = RasterMetrics {
         width: glyph.pixmap.width(),
         height: glyph.pixmap.height(),
@@ -649,24 +645,20 @@ pub(crate) fn quality_for_skew(transform: &Affine) -> ImageQuality {
 /// Returns `true` if the transform is safe for raster-cached glyph rendering.
 #[inline]
 pub(crate) fn supports_raster_caching(transform: &Affine, glyph_type: CachedGlyphType) -> bool {
-    // TODO: Investigate whether we can support arbitrary mirroring. From some
-    // initial experiments, allowing x-mirroring leads to slightly shifted glyphs, so
-    // we don't support this now. Y-mirroring also needs more consideration.
-
     let [a, _, _, d, _, _] = transform.as_coeffs();
 
     match glyph_type {
         // For those glyphs, we expect any scaling factor to have been completely absorbed. Due to the fact
         // that we had to apply a flip transform for outlines, the y-scaling factor is expected to be negative.
         CachedGlyphType::Outline | CachedGlyphType::Colr(_) => {
+            // TODO: Investigate whether we can support arbitrary mirroring. From some
+            // initial experiments, allowing x-mirroring leads to slightly shifted glyphs, so
+            // we don't support this now. Y-mirroring also needs more consideration.
             !transform.has_non_unit_skew_or_scale() && a.is_sign_positive() && d.is_sign_negative()
         }
-        // For bitmap glyphs, we need to relax the condition a bit, since bitmap glyphs already have a fixed
-        // size and thus might not correspond 100% to the font size. Therefore, they likely don't have a unit
-        // transform.
-        CachedGlyphType::Bitmap => {
-            !transform.has_skew() && a.is_sign_positive() && d.is_sign_positive()
-        }
+        // A cached bitmap holds the strike's pixels, which no transform changes, and it is
+        // drawn with the full transform.
+        CachedGlyphType::Bitmap => true,
     }
 }
 
@@ -678,23 +670,7 @@ mod tests {
     use peniko::kurbo::Rect;
 
     #[test]
-    fn supports_bitmap_caching_for_identity_and_translation() {
-        assert!(supports_raster_caching(
-            &Affine::IDENTITY,
-            CachedGlyphType::Bitmap
-        ));
-        assert!(supports_raster_caching(
-            &Affine::translate((12.0, -3.5)),
-            CachedGlyphType::Bitmap
-        ));
-    }
-
-    #[test]
     fn rejects_skewed_transforms() {
-        assert!(!supports_raster_caching(
-            &Affine::new([1.0, 0.1, 0.0, 1.0, 0.0, 0.0]),
-            CachedGlyphType::Bitmap
-        ));
         assert!(!supports_raster_caching(
             &Affine::skew(0.2, 0.0),
             CachedGlyphType::Outline
@@ -738,26 +714,6 @@ mod tests {
         assert!(!supports_raster_caching(
             &Affine::scale_non_uniform(1.0, 1.0),
             CachedGlyphType::Outline
-        ));
-    }
-
-    #[test]
-    fn bitmap_allows_positive_scales_only() {
-        assert!(supports_raster_caching(
-            &Affine::scale_non_uniform(1.0, 1.0),
-            CachedGlyphType::Bitmap
-        ));
-        assert!(supports_raster_caching(
-            &Affine::scale_non_uniform(2.0, 3.0),
-            CachedGlyphType::Bitmap
-        ));
-        assert!(!supports_raster_caching(
-            &Affine::scale_non_uniform(1.0, -1.0),
-            CachedGlyphType::Bitmap
-        ));
-        assert!(!supports_raster_caching(
-            &Affine::scale_non_uniform(-1.0, 1.0),
-            CachedGlyphType::Bitmap
         ));
     }
 }

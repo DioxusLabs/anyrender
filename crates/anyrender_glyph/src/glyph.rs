@@ -433,10 +433,12 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
 
         let hinted = hinting_instance.is_some();
 
-        let colr_bitmap_cache_enabled = cache
+        let colr_cache_enabled = cache
             .config()
             .is_some_and(|config| draw_props.font_size <= config.max_cached_font_size);
-        let outline_cache_enabled = colr_bitmap_cache_enabled
+        // A cached bitmap has the size of its strike, whatever the font size.
+        let bitmap_cache_enabled = cache.config().is_some();
+        let outline_cache_enabled = colr_cache_enabled
             // Due to the various parameters that would need to be considered in the cache key,
             // we never cache stroked outlines for now. For COLR and bitmap, this doesn't matter
             // because they are always filled anyway.
@@ -540,7 +542,7 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
 
                 // COLR glyphs are never hinted and have no sub-pixel offset;
                 // context_color is part of the key because it affects painted layers.
-                let cache_key = (colr_bitmap_cache_enabled
+                let cache_key = (colr_cache_enabled
                     && supports_raster_caching(
                         &outline_transform,
                         CachedGlyphType::Colr(Rect::ZERO),
@@ -654,21 +656,15 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
 
             // ── Bitmap Glyphs ────────────────────────────────────────────
             let mut bitmap_unavailable_reason = None;
-            let bitmap_data: Option<(skrifa::bitmap::BitmapGlyph<'_>, Pixmap)> = bitmaps
+            let bitmap_glyph = bitmaps
                 .glyph_for_size(Size::new(draw_props.font_size), glyph_id)
-                .and_then(|g| match g.data {
+                .and_then(|bitmap_glyph| match bitmap_glyph.data {
                     #[cfg(feature = "png")]
-                    BitmapData::Png(data) => match decode_png(data) {
-                        Ok(pixmap) => Some((g, pixmap)),
-                        Err(_) => {
-                            bitmap_unavailable_reason = Some(GlyphSkipReason::BitmapDecodeFailed);
-                            None
-                        }
-                    },
+                    BitmapData::Png(png_data) => Some((bitmap_glyph, png_data)),
                     #[cfg(not(feature = "png"))]
                     BitmapData::Png(_) => {
                         bitmap_unavailable_reason = Some(GlyphSkipReason::PngSupportDisabled);
-                        None
+                        None::<(skrifa::bitmap::BitmapGlyph<'_>, &[u8])>
                     }
                     // The others are not worth implementing for now (unless we can find a test case),
                     // they should be very rare.
@@ -678,25 +674,26 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
                     }
                 });
 
-            if let Some((bitmap_glyph, pixmap)) = bitmap_data {
+            if let Some((bitmap_glyph, png_data)) = bitmap_glyph {
                 // Bitmaps use the strike's own ppem, not the run's, because the
-                // image was pre-rendered at that specific size.
-                let bitmap_ppem = bitmap_glyph.ppem_x;
-                let outline_transform = calculate_bitmap_transform(
-                    glyph,
-                    &pixmap,
-                    draw_props,
-                    draw_props.font_size,
-                    font_info.upem,
-                    &bitmap_glyph,
-                    is_apple_color_emoji,
-                );
+                // image was pre-rendered at that specific size. Strikes are selected by
+                // their vertical ppem, which may differ from the horizontal one.
+                let bitmap_ppem = bitmap_glyph.ppem_y;
+                let bitmap_transform = |height| {
+                    calculate_bitmap_transform(
+                        glyph,
+                        height,
+                        draw_props,
+                        draw_props.font_size,
+                        font_info.upem,
+                        &bitmap_glyph,
+                        is_apple_color_emoji,
+                    )
+                };
 
                 // Bitmaps are not hinted and have no sub-pixel offset or
                 // context color; variation coords are irrelevant for fixed strikes.
-                let cache_key = (colr_bitmap_cache_enabled
-                    && supports_raster_caching(&outline_transform, CachedGlyphType::Bitmap))
-                .then(|| GlyphCacheKey {
+                let cache_key = bitmap_cache_enabled.then(|| GlyphCacheKey {
                     font_id: font_info.id,
                     font_index: font_info.index,
                     glyph_id: glyph.id,
@@ -713,6 +710,8 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
                     var_coords: SmallVec::new(),
                 });
 
+                // A cache hit needs no decoded image: the cached image has the same size as
+                // the pixmap it was stored from.
                 if let Some(ref key) = cache_key
                     && let Some((metrics, cached)) = cache.get(key)
                 {
@@ -727,31 +726,55 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
                         renderer,
                         &cached,
                         metrics,
-                        outline_transform,
+                        bitmap_transform(metrics.height),
                         CachedGlyphType::Bitmap,
                     );
                     continue;
                 }
 
-                // Cache miss — wrap the decoded pixmap for rendering.
-                let glyph_type = create_bitmap_glyph(pixmap);
+                // Cache miss — decode the bitmap and wrap it for rendering.
+                match decode_png(png_data) {
+                    Ok(pixmap) => {
+                        let outline_transform = bitmap_transform(pixmap.height());
+                        let glyph_type = create_bitmap_glyph(pixmap);
 
-                let prepared_glyph = PreparedGlyph {
-                    glyph_type,
-                    outline_transform,
-                    relative_paint_transform: Affine::IDENTITY,
-                    cache_key,
-                };
-                flush_deferred_glyphs(renderer, cache, &mut deferred, &mut saved, context_color);
-                match style {
-                    Style::Fill => {
-                        fill_glyph(renderer, cache, prepared_glyph, &mut outline_cache_session);
+                        let prepared_glyph = PreparedGlyph {
+                            glyph_type,
+                            outline_transform,
+                            relative_paint_transform: Affine::IDENTITY,
+                            cache_key,
+                        };
+                        flush_deferred_glyphs(
+                            renderer,
+                            cache,
+                            &mut deferred,
+                            &mut saved,
+                            context_color,
+                        );
+                        match style {
+                            Style::Fill => {
+                                fill_glyph(
+                                    renderer,
+                                    cache,
+                                    prepared_glyph,
+                                    &mut outline_cache_session,
+                                );
+                            }
+                            Style::Stroke => {
+                                stroke_glyph(
+                                    renderer,
+                                    cache,
+                                    prepared_glyph,
+                                    &mut outline_cache_session,
+                                );
+                            }
+                        }
+                        continue;
                     }
-                    Style::Stroke => {
-                        stroke_glyph(renderer, cache, prepared_glyph, &mut outline_cache_session);
+                    Err(_) => {
+                        bitmap_unavailable_reason = Some(GlyphSkipReason::BitmapDecodeFailed);
                     }
                 }
-                continue;
             }
 
             // ── Outline Glyphs ──────────────────────────────────────────
@@ -1383,6 +1406,12 @@ fn create_bitmap_glyph(pixmap: Pixmap) -> GlyphType<'static> {
     GlyphType::Bitmap(GlyphBitmap { pixmap, area })
 }
 
+/// Without PNG support no bitmap glyph gets as far as being decoded.
+#[cfg(not(feature = "png"))]
+fn decode_png(_data: &[u8]) -> Result<Pixmap, ()> {
+    Err(())
+}
+
 /// Decode a PNG into a premultiplied RGBA8 pixmap.
 #[cfg(feature = "png")]
 fn decode_png(data: &[u8]) -> Result<Pixmap, png::DecodingError> {
@@ -1445,7 +1474,7 @@ fn decode_png(data: &[u8]) -> Result<Pixmap, png::DecodingError> {
 /// - Special handling for Apple Color Emoji
 fn calculate_bitmap_transform(
     glyph: Glyph,
-    pixmap: &Pixmap,
+    height: u16,
     draw_props: DrawProps,
     font_size: f32,
     upem: f32,
@@ -1472,7 +1501,7 @@ fn calculate_bitmap_transform(
         Origin::TopLeft => Vec2::default(),
         Origin::BottomLeft => Vec2 {
             x: 0.,
-            y: -f64::from(pixmap.height()),
+            y: -f64::from(height),
         },
     };
 
@@ -2577,10 +2606,30 @@ mod tests {
         transform: Affine,
         resources: &mut TestResources,
     ) {
+        draw_test_glyph_sized(
+            font,
+            glyph,
+            20.0,
+            cache_enabled,
+            style,
+            transform,
+            resources,
+        );
+    }
+
+    fn draw_test_glyph_sized(
+        font: &FontData,
+        glyph: Glyph,
+        font_size: f32,
+        cache_enabled: bool,
+        style: Style,
+        transform: Affine,
+        resources: &mut TestResources,
+    ) {
         resources.cache.enabled = cache_enabled;
         let mut run = GlyphRun {
             font: font.clone(),
-            font_size: 20.0,
+            font_size,
             font_embolden: FontEmbolden::default(),
             transform,
             scene_paint_transform: transform,
@@ -2759,10 +2808,106 @@ mod tests {
         ensure_transform_bypasses_cache(TestGlyphKind::Colr, Affine::skew(0.3, 0.0));
     }
 
+    /// A cached bitmap holds its strike's pixels, so one image serves every transform and
+    /// font size that selects the strike.
     #[cfg(feature = "png")]
     #[test]
-    fn mirrored_bitmap_glyph_bypasses_the_cache() {
-        ensure_transform_bypasses_cache(TestGlyphKind::Bitmap, Affine::FLIP_X);
+    fn bitmap_glyph_is_cached_once_for_any_transform_and_font_size() {
+        let font = test_font(TestGlyphKind::Bitmap);
+        let glyph = test_glyph(&font, TestGlyphKind::Bitmap);
+        let mut resources = TestResources::default();
+
+        let draws = [
+            (100.0, Affine::rotate(0.3)),
+            (100.0, Affine::skew(-0.35, 0.0)),
+            (100.0, Affine::scale_non_uniform(-1.0, 1.0)),
+            (100.0, Affine::scale_non_uniform(1.0, -1.0)),
+            (150.0, Affine::IDENTITY),
+        ];
+        for (font_size, transform) in draws {
+            draw_test_glyph_sized(
+                &font,
+                glyph,
+                font_size,
+                true,
+                Style::Fill,
+                Affine::translate((0.0, 20.0)) * transform,
+                &mut resources,
+            );
+        }
+
+        assert_eq!(resources.cache.images.len(), 1);
+        assert_eq!(resources.cache.images.stats().insertions, 1);
+        assert_eq!(resources.renderer.cached_draws, draws.len());
+        assert_eq!(resources.renderer.uncached_draws, 0);
+    }
+
+    /// The Noto CBDT test font, with a second strike that has the first one's glyphs and
+    /// horizontal ppem, 109, but a vertical ppem of 120.
+    #[cfg(feature = "png")]
+    fn cbdt_font_with_strikes_sharing_ppem_x() -> FontData {
+        let mut font = NOTO_CBTF_FONT.to_vec();
+        let read_u32 = |data: &[u8], offset: usize| {
+            u32::from_be_bytes(data[offset..offset + 4].try_into().unwrap())
+        };
+        let num_tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
+        let record = (0..num_tables)
+            .map(|index| 12 + 16 * index)
+            .find(|&record| &font[record..record + 4] == b"CBLC")
+            .unwrap();
+        let offset = read_u32(&font, record + 8) as usize;
+        let length = read_u32(&font, record + 12) as usize;
+        let cblc = font[offset..offset + length].to_vec();
+        // An 8-byte header, ending with the number of strikes, then a 48-byte `BitmapSize` per
+        // strike, which starts with the offset of its index subtables from the start of the table
+        // and ends with `ppemX`, `ppemY`, `bitDepth` and `flags`.
+        assert_eq!(read_u32(&cblc, 4), 1);
+        let strike = &cblc[8..56];
+        assert_eq!(strike[44..46], [109, 109]);
+
+        let mut new_cblc = cblc[..4].to_vec();
+        new_cblc.extend(2_u32.to_be_bytes());
+        for ppem_y in [109, 120] {
+            let mut new_strike = strike.to_vec();
+            new_strike[..4].copy_from_slice(&(read_u32(strike, 0) + 48).to_be_bytes());
+            new_strike[45] = ppem_y;
+            new_cblc.extend(new_strike);
+        }
+        new_cblc.extend(&cblc[56..]);
+
+        // Append the new table and point the table record at it.
+        font.resize(font.len().next_multiple_of(4), 0);
+        let new_offset = u32::try_from(font.len()).unwrap();
+        let new_length = u32::try_from(new_cblc.len()).unwrap();
+        font.extend(new_cblc);
+        font[record + 8..record + 12].copy_from_slice(&new_offset.to_be_bytes());
+        font[record + 12..record + 16].copy_from_slice(&new_length.to_be_bytes());
+        FontData::new(Blob::new(Arc::new(font)), 0)
+    }
+
+    #[cfg(feature = "png")]
+    #[test]
+    fn bitmap_strikes_that_share_their_horizontal_ppem_are_cached_apart() {
+        let font = cbdt_font_with_strikes_sharing_ppem_x();
+        let glyph = test_glyph(&font, TestGlyphKind::Bitmap);
+        let mut resources = TestResources::default();
+
+        // 100 px selects the strike with a vertical ppem of 109, 115 px the one with 120.
+        for font_size in [100.0, 115.0, 100.0, 115.0] {
+            draw_test_glyph_sized(
+                &font,
+                glyph,
+                font_size,
+                true,
+                Style::Fill,
+                Affine::translate((0.0, 20.0)),
+                &mut resources,
+            );
+        }
+
+        assert_eq!(resources.cache.images.len(), 2);
+        assert_eq!(resources.cache.images.stats().insertions, 2);
+        assert_eq!(resources.renderer.cached_draws, 4);
     }
 
     #[test]
