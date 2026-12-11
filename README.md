@@ -102,7 +102,7 @@ In the 0.14 line, upstream `vello_hybrid` was renamed to `vello_gpu`. In the 0.1
 
 ## Minimum supported Rust Version (MSRV)
 
-This version of AnyRender has been verified to compile with **Rust 1.90** and later.
+This version of AnyRender has been verified to compile with **Rust 1.96.1** and later.
 
 Future versions of AnyRender might increase the Rust version requirement.
 It will not be treated as a breaking change and as such can even happen with small patch releases.
