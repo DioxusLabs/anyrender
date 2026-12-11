@@ -549,7 +549,9 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
                     glyph_id: glyph.id,
                     size_bits: draw_props.font_size.to_bits(),
                     hinted: false,
-                    subpixel_x: colr_subpixel(outline_transform.translation().x.fract() as f32),
+                    subpixel_x: colr_subpixel(
+                        biased_fract(outline_transform.translation().x) as f32
+                    ),
                     context_color,
                     context_color_packed,
                     embolden_x_bits: 0,

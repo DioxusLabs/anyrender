@@ -624,7 +624,9 @@ pub(crate) fn colr_raster_offset(key: &GlyphCacheKey, transform: Affine) -> Vec2
 /// image is drawn flipped, below it), and the distance from there to the corner in the image.
 pub(crate) fn colr_image_placement(transform: Affine) -> (Affine, Vec2) {
     let [a, b, c, d, x, y] = transform.as_coeffs();
-    let (image_x, image_y) = (x.floor(), y.ceil());
+    // Biased like the split of an outline glyph's position, so that the image does not move
+    // by a pixel when rounding puts the corner just off a whole pixel.
+    let (image_x, image_y) = (biased_floor(x), -biased_floor(-y));
     (
         Affine::new([a, b, c, d, image_x, image_y]),
         Vec2::new(x - image_x, image_y - y),
