@@ -15,6 +15,17 @@ use crate::image_cache::{ImageCache, ImageCacheConfig};
 
 const DEFAULT_TOLERANCE: f64 = 0.1;
 
+fn multiply_paint_alpha(paint: PaintType, alpha: f32) -> PaintType {
+    if alpha == 1.0 {
+        return paint;
+    }
+    match paint {
+        PaintType::Solid(color) => PaintType::Solid(color.multiply_alpha(alpha)),
+        PaintType::Gradient(gradient) => PaintType::Gradient(gradient.multiply_alpha(alpha)),
+        PaintType::Image(image) => PaintType::Image(image.multiply_alpha(alpha)),
+    }
+}
+
 /// Rasterized pattern tiles are evicted after going unused for this many frames.
 const PATTERN_CACHE_FRAMES: u64 = 2;
 
@@ -473,16 +484,23 @@ impl PaintScene for VelloCpuScenePainter {
         embolden: kurbo::Vec2,
         style: impl Into<StyleRef<'a>>,
         paint: impl Into<PaintRef<'a>>,
-        _brush_alpha: f32,
+        brush_alpha: f32,
         transform: Affine,
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = anyrender::Glyph> + Clone,
         anti_aliasing: AntiAliasing,
     ) {
+        if brush_alpha <= 0.0 || brush_alpha.is_nan() {
+            return;
+        }
+        let brush_alpha = brush_alpha.min(1.0);
         self.render_ctx
             .set_aliasing_threshold(aliasing_threshold(anti_aliasing));
         self.render_ctx.set_transform(transform);
-        self.set_paint(paint.into(), transform, None);
+        let (paint, paint_transform) = self.convert_paint(paint.into(), transform, None);
+        self.render_ctx
+            .set_paint(multiply_paint_alpha(paint, brush_alpha));
+        self.render_ctx.set_paint_transform(paint_transform);
 
         // glifo snaps atlas-cached and hinted glyphs to whole pixels vertically.
         let glyph_caching = anti_aliasing.is_enabled()
