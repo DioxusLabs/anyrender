@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use crate::common::{DEFAULT_TOLERANCE, ImageCache, LayerKind, supports_glyph_caching};
+use crate::common::{
+    DEFAULT_TOLERANCE, ImageCache, LayerKind, multiply_paint_alpha, supports_glyph_caching,
+};
 use anyrender::{
     AntiAliasing, Filter, GlyphPixelSnap, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
     RenderContext, ResourceId,
@@ -598,6 +600,10 @@ impl PaintScene for VelloGpuScenePainter<'_> {
         glyphs: impl Iterator<Item = anyrender::Glyph> + Clone,
         anti_aliasing: AntiAliasing,
     ) {
+        if brush_alpha <= 0.0 || brush_alpha.is_nan() {
+            return;
+        }
+        let brush_alpha = brush_alpha.min(1.0);
         let paint: PaintRef<'a> = paint.into();
         if let anyrender::Paint::Pattern(pattern) = paint {
             let cull_rect = self.cull_rect();
@@ -618,7 +624,7 @@ impl PaintScene for VelloGpuScenePainter<'_> {
             );
             return;
         }
-        let paint = self.convert_paint(paint);
+        let paint = multiply_paint_alpha(self.convert_paint(paint), brush_alpha);
         self.scene.set_paint(paint);
         self.scene.reset_paint_transform();
         self.scene.set_transform(transform);

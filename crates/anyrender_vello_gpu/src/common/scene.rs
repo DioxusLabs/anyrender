@@ -1,6 +1,18 @@
 use kurbo::Affine;
+use vello_common::paint::PaintType;
 
 pub(crate) const DEFAULT_TOLERANCE: f64 = 0.1;
+
+pub(crate) fn multiply_paint_alpha(paint: PaintType, alpha: f32) -> PaintType {
+    if alpha == 1.0 {
+        return paint;
+    }
+    match paint {
+        PaintType::Solid(color) => PaintType::Solid(color.multiply_alpha(alpha)),
+        PaintType::Gradient(gradient) => PaintType::Gradient(gradient.multiply_alpha(alpha)),
+        PaintType::Image(image) => PaintType::Image(image.multiply_alpha(alpha)),
+    }
+}
 
 pub(crate) enum LayerKind {
     Layer,
