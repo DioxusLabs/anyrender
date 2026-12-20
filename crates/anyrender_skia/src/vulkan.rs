@@ -25,7 +25,7 @@ use ash::{
 use ash_window::enumerate_required_extensions;
 use raw_window_handle::DisplayHandle;
 use skia_safe::{
-    BlendMode, Paint, RuntimeEffect, Surface,
+    BlendMode, Paint, RuntimeEffect, Surface, SurfaceProps,
     gpu::{
         ContextOptions, DirectContext, backend_render_targets, direct_contexts, surfaces,
         vk::{Alloc, BackendContext, GetProcOf, Version},
@@ -73,6 +73,7 @@ pub(crate) struct VulkanBackend {
     current_alpha_mode: CompositeAlphaFlagsKHR,
     unpremul_effect: skia_safe::RuntimeEffect,
     intermediate_surface: Option<skia_safe::Surface>,
+    surface_props: SurfaceProps,
 }
 
 impl VulkanBackend {
@@ -81,6 +82,7 @@ impl VulkanBackend {
         width: u32,
         height: u32,
         composite_alpha_mode: anyrender::CompositeAlphaMode,
+        surface_props: SurfaceProps,
     ) -> VulkanBackend {
         let entry = unsafe { Entry::load().unwrap() };
 
@@ -189,6 +191,7 @@ impl VulkanBackend {
             current_alpha_mode: chosen_alpha_mode,
             unpremul_effect,
             intermediate_surface: None,
+            surface_props,
         }
     }
 
@@ -260,7 +263,7 @@ impl VulkanBackend {
                 &image_info,
                 None,
                 skia_safe::gpu::SurfaceOrigin::TopLeft,
-                Some(&crate::surface_props()),
+                Some(&self.surface_props),
                 None,
                 None,
             );
@@ -309,7 +312,7 @@ impl VulkanBackend {
                 skia_safe::gpu::SurfaceOrigin::TopLeft,
                 skia_safe::ColorType::BGRA8888,
                 None,
-                Some(&crate::surface_props()),
+                Some(&self.surface_props),
             )
             .unwrap()
         }
@@ -353,7 +356,7 @@ impl VulkanBackend {
                 skia_safe::gpu::SurfaceOrigin::TopLeft,
                 skia_safe::ColorType::BGRA8888,
                 None,
-                Some(&crate::surface_props()),
+                Some(&self.surface_props),
             )
             .unwrap()
         };

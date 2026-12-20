@@ -13,13 +13,14 @@ use anyrender::{AntiAliasing, GlyphPixelSnap, PaintScene, RenderContext};
 use peniko::color::{AlphaColor, LinearSrgb, Srgb};
 use skia_safe::{
     BlendMode as SkBlendMode, BlurStyle, Canvas, ClipOp, Color, ColorFilter, ColorSpace, Data,
-    Font, FontArguments, FontHinting, FontMgr, GlyphId, Image, ImageFilter, MaskFilter, Paint,
-    PaintCap, PaintJoin, PaintStyle, PathEffect, Picture, PictureRecorder, Point, Point3, RRect,
-    TileMode, Typeface,
+    Font, FontArguments, FontMgr, GlyphId, Image, ImageFilter, MaskFilter, Paint, PaintCap,
+    PaintJoin, PaintStyle, PathEffect, Picture, PictureRecorder, Point, Point3, RRect, TileMode,
+    Typeface,
     canvas::{GlyphPositions, SaveLayerRec},
-    font::Edging,
     font_arguments::{VariationPosition, variation_position::Coordinate},
 };
+
+use crate::SkiaTextOptions;
 
 use crate::cache::{
     FontCacheKey, FontCacheKeyBorrowed, GenerationalCache, NormalizedTypefaceCacheKey,
@@ -89,6 +90,8 @@ pub struct SkiaScenePainter<'a> {
     pub(crate) cache: &'a mut SkiaSceneCache,
     /// The colour the renderer cleared the canvas to, restored by `reset`.
     pub(crate) base_color: Color,
+    /// Text rendering options used when rasterizing glyphs.
+    pub(crate) text_options: SkiaTextOptions,
 }
 
 impl SkiaScenePainter<'_> {
@@ -97,12 +100,21 @@ impl SkiaScenePainter<'_> {
             inner: canvas,
             cache,
             base_color: Color::TRANSPARENT,
+            text_options: SkiaTextOptions::default(),
         }
     }
 
     /// Set the color `reset` clears the canvas to. Defaults to transparent.
     pub fn with_base_color(self, base_color: Color) -> Self {
         Self { base_color, ..self }
+    }
+
+    /// Set text rendering options for glyph runs painted by this painter.
+    pub const fn with_text_options(self, text_options: SkiaTextOptions) -> Self {
+        Self {
+            text_options,
+            ..self
+        }
     }
 
     fn reset_paint(&mut self) {
@@ -227,7 +239,7 @@ impl SkiaScenePainter<'_> {
         let mut recorder = PictureRecorder::new();
         let canvas = recorder.begin_recording(bounds, false);
         pattern.scene().replay(
-            &mut SkiaScenePainter::new(canvas, self.cache),
+            &mut SkiaScenePainter::new(canvas, self.cache).with_text_options(self.text_options),
             kurbo::Affine::translate(-tile.origin().to_vec2()),
         );
         if let Some(picture) = recorder.finish_recording_as_picture(Some(&bounds)) {
@@ -318,12 +330,18 @@ impl SkiaScenePainter<'_> {
         font_size: f32,
         hint: bool,
     ) -> Option<Font> {
+        let hinting = self.text_options.resolved_hinting(hint);
+        let force_auto_hinting = self.text_options.should_force_auto_hinting(hint, font_size);
+        let edging = self.text_options.edging;
+
         let cache_key_borrowed = FontCacheKeyBorrowed {
             typeface_id: font.data.id(),
             typeface_index: font.index,
             normalized_coords,
             font_size: font_size.to_bits(),
-            hint,
+            hinting,
+            force_auto_hinting,
+            edging,
         };
 
         if let Some(cached) = self.cache.font.hit(&cache_key_borrowed) {
@@ -337,23 +355,18 @@ impl SkiaScenePainter<'_> {
             typeface_index: font.index,
             normalized_coords: normalized_coords.to_vec(),
             font_size: font_size.to_bits(),
-            hint,
+            hinting,
+            force_auto_hinting,
+            edging,
         };
 
         let mut font = Font::from_typeface(typeface, font_size);
-        font.set_hinting(if hint {
-            // Slight (vertical-only) hinting is the fontconfig default, and what Chrome and
-            // Firefox use on Linux. Full hinting distorts glyph shapes at small sizes.
-            if crate::FREETYPE_TEXT {
-                FontHinting::Slight
-            } else {
-                FontHinting::Normal
-            }
-        } else {
-            FontHinting::None
-        });
+        font.set_hinting(hinting);
+        if force_auto_hinting {
+            font.set_force_auto_hinting(true);
+        }
         font.set_subpixel(true);
-        font.set_edging(Edging::SubpixelAntiAlias);
+        font.set_edging(edging);
 
         self.cache.font.insert(cache_key, font.clone());
 
