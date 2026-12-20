@@ -9,7 +9,7 @@ use glutin::{
     surface::{GlSurface, SurfaceAttributesBuilder, WindowSurface},
 };
 use skia_safe::{
-    Surface,
+    Surface, SurfaceProps,
     gpu::{
         DirectContext, direct_contexts,
         gl::{FramebufferInfo, Interface},
@@ -24,6 +24,7 @@ pub(crate) struct OpenGLBackend {
     gl_surface: glutin::surface::Surface<WindowSurface>,
     gl_context: PossiblyCurrentContext,
     fb_info: FramebufferInfo,
+    surface_props: SurfaceProps,
 }
 
 impl OpenGLBackend {
@@ -32,6 +33,7 @@ impl OpenGLBackend {
         width: u32,
         height: u32,
         composite_alpha_mode: anyrender::CompositeAlphaMode,
+        surface_props: SurfaceProps,
     ) -> Result<Self, BackendError> {
         let raw_display_handle = window.display_handle().map_err(BackendError::new)?.as_raw();
         let raw_window_handle = window.window_handle().map_err(BackendError::new)?.as_raw();
@@ -159,11 +161,13 @@ impl OpenGLBackend {
                 &gl_surface,
                 &gl_context,
                 &mut fb_info,
+                &surface_props,
             )?),
             gr_context,
             gl_surface,
             gl_context,
             fb_info,
+            surface_props,
         })
     }
 
@@ -174,6 +178,7 @@ impl OpenGLBackend {
         gl_surface: &glutin::surface::Surface<WindowSurface>,
         gl_context: &PossiblyCurrentContext,
         fb_info: &mut FramebufferInfo,
+        surface_props: &SurfaceProps,
     ) -> Result<Surface, BackendError> {
         gl_surface.resize(
             gl_context,
@@ -194,7 +199,7 @@ impl OpenGLBackend {
             skia_safe::gpu::SurfaceOrigin::BottomLeft,
             skia_safe::ColorType::RGBA8888,
             None,
-            Some(&crate::surface_props()),
+            Some(surface_props),
         )
         .ok_or_else(|| BackendError::new("Failed to wrap OpenGL render target"))
     }
@@ -213,6 +218,7 @@ impl SkiaBackend for OpenGLBackend {
                 &self.gl_surface,
                 &self.gl_context,
                 &mut self.fb_info,
+                &self.surface_props,
             )
             .expect("Failed to resize OpenGL surface"),
         );

@@ -2,22 +2,18 @@ use anyrender::{ImageRenderer, RenderContext};
 use debug_timer::debug_timer;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo, SurfaceProps, graphics, surfaces};
 
-use crate::{SkiaScenePainter, scene::SkiaSceneCache};
+use crate::{SkiaScenePainter, SkiaTextOptions, scene::SkiaSceneCache};
 
 pub struct SkiaImageRenderer {
     image_info: ImageInfo,
     surface_props: SurfaceProps,
+    text_options: SkiaTextOptions,
     scene_cache: SkiaSceneCache,
 }
 
-impl RenderContext for SkiaImageRenderer {}
-impl ImageRenderer for SkiaImageRenderer {
-    type ScenePainter<'a>
-        = SkiaScenePainter<'a>
-    where
-        Self: 'a;
-
-    fn new(width: u32, height: u32) -> Self {
+impl SkiaImageRenderer {
+    /// Creates a new `SkiaImageRenderer` with custom text rendering options.
+    pub fn with_text_options(width: u32, height: u32, text: SkiaTextOptions) -> Self {
         graphics::set_font_cache_count_limit(100);
         graphics::set_typeface_cache_count_limit(100);
         graphics::set_resource_cache_total_bytes_limit(10485760);
@@ -29,9 +25,22 @@ impl ImageRenderer for SkiaImageRenderer {
                 AlphaType::Opaque,
                 None,
             ),
-            surface_props: crate::surface_props(),
+            surface_props: text.surface_props(),
+            text_options: text,
             scene_cache: SkiaSceneCache::default(),
         }
+    }
+}
+
+impl RenderContext for SkiaImageRenderer {}
+impl ImageRenderer for SkiaImageRenderer {
+    type ScenePainter<'a>
+        = SkiaScenePainter<'a>
+    where
+        Self: 'a;
+
+    fn new(width: u32, height: u32) -> Self {
+        Self::with_text_options(width, height, SkiaTextOptions::default())
     }
 
     fn resize(&mut self, width: u32, height: u32) {
@@ -69,6 +78,7 @@ impl ImageRenderer for SkiaImageRenderer {
             inner: surface.canvas(),
             cache: &mut self.scene_cache,
             base_color: Color::TRANSPARENT,
+            text_options: self.text_options,
         });
         timer.record_time("render");
 
@@ -96,6 +106,7 @@ impl ImageRenderer for SkiaImageRenderer {
             inner: surface.canvas(),
             cache: &mut self.scene_cache,
             base_color: Color::TRANSPARENT,
+            text_options: self.text_options,
         });
         timer.record_time("render");
 

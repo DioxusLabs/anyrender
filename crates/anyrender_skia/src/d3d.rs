@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use skia_safe::{
-    ColorType, Surface,
+    ColorType, Surface, SurfaceProps,
     gpu::{self, BackendRenderTarget, DirectContext, Protected, SurfaceOrigin, d3d},
 };
 use windows::{
@@ -26,6 +26,7 @@ pub(crate) struct D3DBackend {
     fence: ID3D12Fence,
     fence_value: u64,
     size: (u32, u32),
+    surface_props: SurfaceProps,
     lost: bool,
 }
 
@@ -75,6 +76,7 @@ impl D3DBackend {
         width: u32,
         height: u32,
         software: bool,
+        surface_props: SurfaceProps,
     ) -> Result<Self, BackendError> {
         if width == 0 || height == 0 {
             return Err(BackendError::new("Surface dimensions must be positive"));
@@ -148,6 +150,7 @@ impl D3DBackend {
             fence,
             fence_value: 0,
             size: (width, height),
+            surface_props,
             lost: false,
         })
     }
@@ -192,7 +195,7 @@ impl D3DBackend {
                 SurfaceOrigin::TopLeft,
                 ColorType::RGBA8888,
                 None,
-                Some(&crate::surface_props()),
+                Some(&self.surface_props),
             )
             .ok_or_else(|| BackendError::new("Failed to wrap D3D render target"))?;
             self.surfaces[index] = Some((surface, target));
@@ -322,16 +325,31 @@ mod tests {
     #[test]
     fn invalid_dimensions_are_errors() {
         for (width, height) in [(0, 0), (0, 100), (100, 0)] {
-            let error = D3DBackend::new(Arc::new(UnavailableWindow), width, height, false)
-                .err()
-                .unwrap();
+            let error = D3DBackend::new(
+                Arc::new(UnavailableWindow),
+                width,
+                height,
+                false,
+                skia_safe::SurfaceProps::default(),
+            )
+            .err()
+            .unwrap();
             assert_eq!(error.to_string(), "Surface dimensions must be positive");
         }
     }
 
     #[test]
     fn unavailable_window_is_an_error() {
-        assert!(D3DBackend::new(Arc::new(UnavailableWindow), 100, 100, false).is_err());
+        assert!(
+            D3DBackend::new(
+                Arc::new(UnavailableWindow),
+                100,
+                100,
+                false,
+                skia_safe::SurfaceProps::default(),
+            )
+            .is_err()
+        );
     }
 
     #[test]

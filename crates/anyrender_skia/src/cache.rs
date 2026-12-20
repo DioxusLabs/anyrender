@@ -1,6 +1,7 @@
 use std::hash::{Hash, Hasher};
 
 use hashbrown::{Equivalent, HashMap};
+use skia_safe::{FontHinting, font::Edging};
 
 struct CacheEntry<T> {
     resource: T,
@@ -124,7 +125,9 @@ pub(crate) struct FontCacheKeyBorrowed<'a> {
     pub(crate) typeface_index: u32,
     pub(crate) normalized_coords: &'a [i16],
     pub(crate) font_size: u32,
-    pub(crate) hint: bool,
+    pub(crate) hinting: FontHinting,
+    pub(crate) force_auto_hinting: bool,
+    pub(crate) edging: Edging,
 }
 
 impl<'a> Hash for FontCacheKeyBorrowed<'a> {
@@ -135,7 +138,9 @@ impl<'a> Hash for FontCacheKeyBorrowed<'a> {
             coord.hash(state);
         }
         self.font_size.hash(state);
-        self.hint.hash(state);
+        self.hinting.hash(state);
+        self.force_auto_hinting.hash(state);
+        self.edging.hash(state);
     }
 }
 
@@ -145,7 +150,9 @@ pub(crate) struct FontCacheKey {
     pub(crate) typeface_index: u32,
     pub(crate) normalized_coords: Vec<i16>,
     pub(crate) font_size: u32,
-    pub(crate) hint: bool,
+    pub(crate) hinting: FontHinting,
+    pub(crate) force_auto_hinting: bool,
+    pub(crate) edging: Edging,
 }
 
 impl Hash for FontCacheKey {
@@ -156,7 +163,9 @@ impl Hash for FontCacheKey {
             coord.hash(state);
         }
         self.font_size.hash(state);
-        self.hint.hash(state);
+        self.hinting.hash(state);
+        self.force_auto_hinting.hash(state);
+        self.edging.hash(state);
     }
 }
 
@@ -165,7 +174,9 @@ impl Equivalent<FontCacheKey> for FontCacheKeyBorrowed<'_> {
         self.typeface_id == key.typeface_id
             && self.typeface_index == key.typeface_index
             && self.font_size == key.font_size
-            && self.hint == key.hint
+            && self.hinting == key.hinting
+            && self.force_auto_hinting == key.force_auto_hinting
+            && self.edging == key.edging
             && self.normalized_coords == key.normalized_coords
     }
 }

@@ -1,10 +1,10 @@
 use anyrender::{RenderContext, WindowRenderer};
 use debug_timer::debug_timer;
-use skia_safe::{Color, Surface, graphics};
+use skia_safe::{Color, Surface, SurfaceProps, graphics};
 use std::any::Any;
 use std::sync::Arc;
 
-use crate::{BackendError, SkiaScenePainter, scene::SkiaSceneCache};
+use crate::{BackendError, SkiaScenePainter, SkiaTextOptions, scene::SkiaSceneCache};
 
 /// GPU backend to use for a window. Auto uses D3D12 on Windows, Metal on Apple
 /// platforms, and OpenGL elsewhere. Windows Auto and D3D try hardware D3D12,
@@ -65,6 +65,7 @@ fn create_backend(
     width: u32,
     height: u32,
     composite_alpha_mode: anyrender::CompositeAlphaMode,
+    surface_props: SurfaceProps,
 ) -> Result<Box<dyn SkiaBackend>, BackendError> {
     match preference {
         #[cfg(windows)]
@@ -84,6 +85,7 @@ fn create_backend(
                                 width,
                                 height,
                                 attempt == WindowsBackendAttempt::SoftwareD3D,
+                                surface_props,
                             )?))
                         }
                         WindowsBackendAttempt::OpenGL => {
@@ -92,6 +94,7 @@ fn create_backend(
                                 width,
                                 height,
                                 composite_alpha_mode,
+                                surface_props,
                             )?))
                         }
                     }
@@ -100,8 +103,13 @@ fn create_backend(
         }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         SkiaBackendPreference::Auto | SkiaBackendPreference::Metal => {
-            let backend =
-                crate::metal::MetalBackend::new(window, width, height, composite_alpha_mode)?;
+            let backend = crate::metal::MetalBackend::new(
+                window,
+                width,
+                height,
+                composite_alpha_mode,
+                surface_props,
+            )?;
             tracing::info!("Selected Skia Metal backend");
             Ok(Box::new(backend))
         }
@@ -111,11 +119,14 @@ fn create_backend(
             if preference != SkiaBackendPreference::OpenGL {
                 tracing::info!("Skia D3D12 does not support per-pixel HWND alpha; using OpenGL");
             }
-            let backend =
-                crate::opengl::OpenGLBackend::new(window, width, height, composite_alpha_mode)
-                    .inspect_err(|error| {
-                        tracing::warn!("Skia OpenGL initialization failed: {error}")
-                    })?;
+            let backend = crate::opengl::OpenGLBackend::new(
+                window,
+                width,
+                height,
+                composite_alpha_mode,
+                surface_props,
+            )
+            .inspect_err(|error| tracing::warn!("Skia OpenGL initialization failed: {error}"))?;
             tracing::info!("Selected Skia OpenGL backend");
             Ok(Box::new(backend))
         }
@@ -160,6 +171,8 @@ pub struct SkiaRendererOptions {
     pub base_color: Color,
     /// Alpha mode used when compositing the window surface.
     pub composite_alpha_mode: anyrender::CompositeAlphaMode,
+    /// Text rendering and surface anti-aliasing options.
+    pub text: SkiaTextOptions,
 }
 
 impl Default for SkiaRendererOptions {
@@ -174,6 +187,7 @@ impl SkiaRendererOptions {
             backend: SkiaBackendPreference::Auto,
             base_color: Color::WHITE,
             composite_alpha_mode: anyrender::CompositeAlphaMode::Auto,
+            text: SkiaTextOptions::new(),
         }
     }
 
@@ -193,6 +207,10 @@ impl SkiaRendererOptions {
             composite_alpha_mode,
             ..self
         }
+    }
+
+    pub const fn text(self, text: SkiaTextOptions) -> Self {
+        Self { text, ..self }
     }
 }
 
@@ -262,6 +280,7 @@ impl WindowRenderer for SkiaWindowRenderer {
             width,
             height,
             self.options.composite_alpha_mode,
+            self.options.text.surface_props(),
         )
         .unwrap_or_else(|error| panic!("Failed to initialize Skia backend: {error}"));
 
@@ -326,6 +345,7 @@ impl WindowRenderer for SkiaWindowRenderer {
                     state.size.0,
                     state.size.1,
                     self.options.composite_alpha_mode,
+                    self.options.text.surface_props(),
                 )
                 .unwrap_or_else(|error| panic!("Failed to reinitialize Skia backend: {error}")),
             );
@@ -346,6 +366,7 @@ impl WindowRenderer for SkiaWindowRenderer {
             inner: surface.canvas(),
             cache: &mut state.scene_cache,
             base_color: self.options.base_color,
+            text_options: self.options.text,
         });
         timer.record_time("cmd");
 

@@ -10,7 +10,7 @@ use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 #[cfg(target_os = "ios")]
 use objc2_ui_kit::UIView;
 use skia_safe::{
-    ColorType, Surface,
+    ColorType, Surface, SurfaceProps,
     gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, mtl},
     scalar,
 };
@@ -21,6 +21,7 @@ pub struct MetalBackend {
     pub metal_layer: Retained<CAMetalLayer>,
     pub command_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pub skia: DirectContext,
+    surface_props: SurfaceProps,
     prepared_drawable: Option<Retained<ProtocolObject<dyn objc2_metal::MTLDrawable>>>,
 }
 
@@ -30,6 +31,7 @@ impl MetalBackend {
         width: u32,
         height: u32,
         composite_alpha_mode: anyrender::CompositeAlphaMode,
+        surface_props: SurfaceProps,
     ) -> Result<Self, BackendError> {
         let device = MTLCreateSystemDefaultDevice()
             .ok_or_else(|| BackendError::new("No Metal device found"))?;
@@ -101,6 +103,7 @@ impl MetalBackend {
             metal_layer,
             command_queue,
             skia: skia_context,
+            surface_props,
             prepared_drawable: None,
         })
     }
@@ -136,7 +139,7 @@ impl SkiaBackend for MetalBackend {
                 SurfaceOrigin::TopLeft,
                 ColorType::BGRA8888,
                 None,
-                Some(&crate::surface_props()),
+                Some(&self.surface_props),
             )
             .unwrap()
         };
