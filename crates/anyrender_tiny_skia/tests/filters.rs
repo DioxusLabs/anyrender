@@ -11,7 +11,7 @@ use anyrender::filters::{
 };
 use anyrender::{AntiAliasing, PaintScene, render_to_buffer};
 use anyrender_tiny_skia::TinySkiaImageRenderer;
-use kurbo::{Affine, Rect, Vec2};
+use kurbo::{Affine, Rect, Shape, Vec2};
 use peniko::{Color, Fill, Mix};
 
 const SIZE: u32 = 16;
@@ -81,7 +81,7 @@ fn render_filter(filter: Filter) -> Vec<u8> {
     render_filter_in_clip(filter, FULL)
 }
 
-fn render_filter_in_clip(filter: Filter, clip: Rect) -> Vec<u8> {
+fn render_filter_in_clip(filter: Filter, clip: impl Shape) -> Vec<u8> {
     let filter = Arc::new(filter);
     render_to_buffer::<TinySkiaImageRenderer, _>(
         |scene| {
@@ -322,7 +322,7 @@ fn composite_lighter_adds_its_inputs() {
 
 /// Renders a red square through an empty filter whose layer is clipped to `clip` under
 /// `transform`, returning the number of partially transparent pixels.
-fn partial_alpha_pixels(transform: Affine, clip: Rect) -> usize {
+fn partial_alpha_pixels(transform: Affine, clip: impl Shape) -> usize {
     let filter = Arc::new(Filter::new(FULL));
     let size = SIZE as f64;
     let buffer = render_to_buffer::<TinySkiaImageRenderer, _>(
@@ -359,6 +359,14 @@ fn partial_alpha_pixels(transform: Affine, clip: Rect) -> usize {
 fn axis_aligned_filter_region_is_a_hard_clip() {
     let clip = Rect::new(2.5, 2.5, 12.25, 12.75);
     assert_eq!(partial_alpha_pixels(Affine::IDENTITY, clip), 0);
+    assert_eq!(partial_alpha_pixels(Affine::IDENTITY, clip.to_path(0.1)), 0);
+}
+
+#[test]
+fn filtered_layer_respects_circular_clip() {
+    let buffer = render_filter_in_clip(Filter::new(FULL), kurbo::Circle::new((8.0, 8.0), 4.0));
+    assert_eq!(pixel(&buffer, 4, 4), [0, 0, 0, 0]);
+    assert_eq!(pixel(&buffer, 8, 8), [255, 0, 0, 255]);
 }
 
 #[test]

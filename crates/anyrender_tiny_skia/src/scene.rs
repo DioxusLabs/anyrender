@@ -248,7 +248,8 @@ impl TinySkiaScenePainter {
             }
         );
         let full_extent = matches!(kind, LayerKind::Mask(_));
-        let bbox = transform_bbox(transform, clip.bounding_box());
+        let clip_bounds = clip.bounding_box();
+        let bbox = transform_bbox(transform, clip_bounds);
         // A pixel-aligned rect clip is fully expressed by the layer's extent.
         let rect_clip = clip
             .as_rect()
@@ -286,7 +287,13 @@ impl TinySkiaScenePainter {
 
         // The filter region is a hard clip (Filter Effects 1 §8). An axis-aligned region uses
         // whole pixels rather than anti-aliasing its edges; other clips still need a mask.
-        let hard_filter_clip = has_filter && is_axis_aligned(transform);
+        // Recorded scenes store even a Rect as a BezPath.
+        let hard_filter_clip = has_filter
+            && is_axis_aligned(transform)
+            && (clip.as_rect().is_some()
+                || clip
+                    .as_path_slice()
+                    .is_some_and(|path| path.iter().copied().eq(clip_bounds.path_elements(0.1))));
         let needs_mask = !empty
             && !hard_filter_clip
             && !rect_clip.is_some_and(|r| {
