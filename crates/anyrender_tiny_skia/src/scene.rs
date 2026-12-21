@@ -74,6 +74,16 @@ struct Layer {
 }
 
 #[derive(Hash, PartialEq, Eq)]
+struct ImageKey {
+    data_id: u64,
+    width: u32,
+    height: u32,
+    // Peniko's ImageFormat and ImageAlphaType are repr(u8) but do not implement Hash.
+    format: u8,
+    alpha_type: u8,
+}
+
+#[derive(Hash, PartialEq, Eq)]
 struct GlyphKey {
     font_id: u64,
     font_index: u32,
@@ -88,7 +98,7 @@ pub struct TinySkiaScenePainter {
     layers: Vec<Layer>,
     spare_pixmaps: Vec<Pixmap>,
     /// Cached entries, each with the frame it was last used in.
-    image_cache: HashMap<(u64, u32, u32), (Arc<Pixmap>, u64)>,
+    image_cache: HashMap<ImageKey, (Arc<Pixmap>, u64)>,
     /// Rasterized pattern tiles, by pattern id and pixel size.
     pattern_cache: HashMap<(u64, u32, u32), (Arc<Pixmap>, u64)>,
     glyph_cache: HashMap<GlyphKey, (Option<Path>, u64)>,
@@ -316,7 +326,13 @@ impl TinySkiaScenePainter {
     }
 
     fn image_pixmap(&mut self, image: &ImageData) -> Option<Arc<Pixmap>> {
-        let key = (image.data.id(), image.width, image.height);
+        let key = ImageKey {
+            data_id: image.data.id(),
+            width: image.width,
+            height: image.height,
+            format: image.format as u8,
+            alpha_type: image.alpha_type as u8,
+        };
         if let Some((pixmap, used)) = self.image_cache.get_mut(&key) {
             *used = self.frame;
             return Some(pixmap.clone());

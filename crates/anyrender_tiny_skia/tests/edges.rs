@@ -173,3 +173,26 @@ fn gradient_interpolates_unpremultiplied() {
     assert!((48..80).contains(&r), "red {r}");
     assert!((48..80).contains(&b), "blue {b}");
 }
+
+#[test]
+fn image_cache_distinguishes_pixel_format_and_alpha_type() {
+    use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
+
+    let mut image = ImageData {
+        data: Blob::from(vec![100, 0, 0, 128]),
+        width: 1,
+        height: 1,
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+    };
+    let buffer = render(|scene| {
+        scene.draw_image((&image).into(), Affine::IDENTITY);
+        image.format = ImageFormat::Bgra8;
+        scene.draw_image((&image).into(), Affine::translate((2.0, 0.0)));
+        image.alpha_type = ImageAlphaType::AlphaPremultiplied;
+        scene.draw_image((&image).into(), Affine::translate((4.0, 0.0)));
+    });
+    assert_eq!(pixel_at(&buffer, 0, 0), [50, 0, 0, 128]);
+    assert_eq!(pixel_at(&buffer, 2, 0), [0, 0, 50, 128]);
+    assert_eq!(pixel_at(&buffer, 4, 0), [0, 0, 100, 128]);
+}
