@@ -7,7 +7,25 @@ pub(crate) fn convert_filter(filter: &Filter) -> Option<vello_common::filter_eff
         return None;
     }
 
-    // Vello GPU only supports single-node filters at the moment
+    // Vello runs linear chains, such as a list of CSS filter functions, whole.
+    if let Some(chain) = filter.linear_chain() {
+        let mut graph = vello_common::filter_effects::FilterGraph::new();
+        let mut complete = true;
+        for effect in chain {
+            let Some(primitive) = convert_filter_effect(effect) else {
+                complete = false;
+                break;
+            };
+            graph.add(primitive, None);
+        }
+        if complete {
+            return Some(vello_common::filter_effects::Filter {
+                graph: std::sync::Arc::new(graph),
+            });
+        }
+    }
+
+    // Otherwise, the first node alone: the fallback for graphs Vello GPU can't run.
     let node = &filter.nodes()[0];
     let primitive = convert_filter_effect(&node.effect)?;
     Some(vello_common::filter_effects::Filter::from_primitive(

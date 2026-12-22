@@ -239,6 +239,31 @@ impl<I> Filter<I> {
         &self.primitives
     }
 
+    /// The effects of this graph in order, if it is a linear chain: every node reads only the result of the node
+    /// before it (`SourceGraphic` for the first), and the output is the last node. A list of CSS filter functions
+    /// is one. `None` for an empty graph, or one that branches, reads another source, or has a two-input effect.
+    pub fn linear_chain(&self) -> Option<impl Iterator<Item = &FilterEffect<I>> + '_> {
+        if self.primitives.is_empty() || usize::from(self.output.0) + 1 != self.primitives.len() {
+            return None;
+        }
+        let reads_previous = |input: &Option<FilterInput>, index: usize| match input {
+            None => true,
+            Some(FilterInput::Result(id)) => index > 0 && usize::from(id.0) + 1 == index,
+            Some(FilterInput::Source(FilterSource::SourceGraphic)) => index == 0,
+            Some(FilterInput::Source(_)) => false,
+        };
+        let linear = self.primitives.iter().enumerate().all(|(index, node)| {
+            let two_inputs = matches!(
+                node.effect,
+                FilterEffect::Composite(_)
+                    | FilterEffect::Blend(_)
+                    | FilterEffect::DisplacementMap(_)
+            );
+            !two_inputs && reads_previous(&node.inputs.primary, index)
+        });
+        linear.then(|| self.primitives.iter().map(|node| &node.effect))
+    }
+
     /// The content of every [`FilterEffect::Image`] primitive, in node order.
     pub fn images(&self) -> impl Iterator<Item = &I> {
         self.primitives

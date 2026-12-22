@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Versions through 0.11.0 were published as `anyrender_vello_hybrid`.
 
+## [Unreleased]
+
+### Fixed
+
+- A filter whose graph is a linear chain, such as a list of CSS filter functions, runs every effect in order. Only its first effect was applied ([#292](https://github.com/DioxusLabs/anyrender/pull/292)).
+
 ## [0.13.1] - 2026-12-10
 
 ### Fixed
