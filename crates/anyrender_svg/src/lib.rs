@@ -100,6 +100,31 @@ mod tests {
     use anyrender::recording::{RenderCommand, Scene};
     use peniko::Fill;
 
+    #[test]
+    fn explicit_move_after_close_starts_only_one_subpath() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+            <path d="M1 1 L5 1 L5 5 Z M10 10 L15 10 L15 15 Z"/>
+        </svg>"#;
+        let mut scene = Scene::new();
+        render_svg_str(&mut scene, svg, Affine::IDENTITY).unwrap();
+        let [RenderCommand::Fill(fill)] = scene.commands.as_slice() else {
+            panic!("expected a single fill");
+        };
+        let starts: Vec<_> = fill
+            .shape
+            .elements()
+            .iter()
+            .filter_map(|el| match el {
+                kurbo::PathEl::MoveTo(p) => Some(*p),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            starts,
+            [kurbo::Point::new(1.0, 1.0), kurbo::Point::new(10.0, 10.0)]
+        );
+    }
+
     fn clip_rule(clip_attrs: &str, path_attrs: &str) -> Fill {
         let svg = format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">

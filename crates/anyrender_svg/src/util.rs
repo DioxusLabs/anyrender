@@ -86,9 +86,7 @@ pub(crate) fn to_bez_path(path: &usvg::Path) -> BezPath {
     for elt in path.data().segments() {
         match elt {
             usvg::tiny_skia_path::PathSegment::MoveTo(p) => {
-                if std::mem::take(&mut just_closed) {
-                    local_path.move_to(most_recent_initial);
-                }
+                just_closed = false;
                 most_recent_initial = (p.x.into(), p.y.into());
                 local_path.move_to(most_recent_initial);
             }
