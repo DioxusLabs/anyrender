@@ -229,19 +229,20 @@ impl PaintScene for WebGlScenePainter<'_> {
         };
         self.scene.set_transform(transform);
         if let Some(region) = &region {
+            self.scene.set_fill_rule(Fill::NonZero);
             self.scene.push_clip_rect(region);
         }
         self.scene.set_fill_rule(fill);
-        if let Some(rect) = clip.as_rect() {
-            self.scene.push_clip_rect(&rect);
-        } else {
-            self.scene
-                .push_clip_path(&clip.into_path(DEFAULT_TOLERANCE));
-        }
-        self.scene
-            .push_layer(None, Some(blend.into()), Some(alpha), None, filter);
+        self.scene.push_layer(
+            Some(&clip.into_path(DEFAULT_TOLERANCE)),
+            Some(blend.into()),
+            Some(alpha),
+            None,
+            filter,
+        );
         match &region {
             Some(region) => {
+                self.scene.set_fill_rule(Fill::NonZero);
                 self.scene.push_clip_rect(region);
                 self.layer_stack.push(LayerKind::FilterRegionLayer);
             }
@@ -300,15 +301,11 @@ impl PaintScene for WebGlScenePainter<'_> {
     fn pop_layer(&mut self) {
         if let Some(kind) = self.layer_stack.pop() {
             match kind {
-                LayerKind::Layer => {
-                    self.scene.pop_layer();
-                    self.scene.pop_clip();
-                }
+                LayerKind::Layer => self.scene.pop_layer(),
                 LayerKind::Clip => self.scene.pop_clip(),
                 LayerKind::FilterRegionLayer => {
                     self.scene.pop_clip();
                     self.scene.pop_layer();
-                    self.scene.pop_clip();
                     self.scene.pop_clip();
                 }
             }
