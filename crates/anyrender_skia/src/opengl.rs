@@ -6,7 +6,7 @@ use glutin::{
     context::{ContextAttributesBuilder, PossiblyCurrentContext},
     display::{Display, GetGlDisplay},
     prelude::{GlDisplay, NotCurrentGlContext, PossiblyCurrentGlContext},
-    surface::{GlSurface, SurfaceAttributesBuilder, WindowSurface},
+    surface::{GlSurface, SurfaceAttributesBuilder, SwapInterval, WindowSurface},
 };
 use skia_safe::{
     Surface,
@@ -118,6 +118,13 @@ impl OpenGLBackend {
         let gl_context = gl_not_current_context
             .make_current(&gl_surface)
             .map_err(BackendError::new)?;
+
+        // Drivers choose the default, and some don't wait for the screen. Not all can change it.
+        if let Err(error) =
+            gl_surface.set_swap_interval(&gl_context, SwapInterval::Wait(NonZeroU32::MIN))
+        {
+            tracing::warn!("Failed to set the OpenGL swap interval: {error}");
+        }
 
         gl::load_with(|s| {
             CString::new(s).map_or(std::ptr::null(), |s| {
