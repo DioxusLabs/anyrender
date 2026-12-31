@@ -124,6 +124,9 @@ impl D3DBackend {
                     Format: DXGI_FORMAT_R8G8B8A8_UNORM,
                     BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
                     BufferCount: 2,
+                    // Otherwise the last frame is stretched when the window grows, and in full
+                    // screen the mouse cursor with it.
+                    Scaling: DXGI_SCALING_NONE,
                     SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
                     SampleDesc: DXGI_SAMPLE_DESC {
                         Count: 1,
