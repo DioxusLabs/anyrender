@@ -18,7 +18,6 @@ impl ImageRenderer for SkiaImageRenderer {
         Self: 'a;
 
     fn new(width: u32, height: u32) -> Self {
-        graphics::set_font_cache_count_limit(100);
         graphics::set_typeface_cache_count_limit(100);
         graphics::set_resource_cache_total_bytes_limit(10485760);
 
