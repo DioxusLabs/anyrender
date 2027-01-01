@@ -252,7 +252,6 @@ impl WindowRenderer for SkiaWindowRenderer {
         height: u32,
         on_ready: F,
     ) {
-        graphics::set_font_cache_count_limit(100);
         graphics::set_typeface_cache_count_limit(100);
         graphics::set_resource_cache_total_bytes_limit(10485760);
 
